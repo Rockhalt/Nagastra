@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "Nagastra",
+    "slug": "nagastra",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "nagastra",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0F2744"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.nagastra.emergency",
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Nagastra uses your GPS location to find the nearest hospitals with verified ASV stock, connect nearby snake rescuers, and log snake sightings.",
+        "NSCameraUsageDescription": "Nagastra uses the camera so you can attach a photo when reporting a snake sighting or viewing possible species information.",
+        "NSPhotoLibraryUsageDescription": "Nagastra lets you select a photo to report a snake sighting or review educational species references."
+      }
+    },
+    "android": {
+      "package": "org.nagastra.emergency",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0F2744"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CALL_PHONE",
+        "CAMERA",
+        "READ_MEDIA_IMAGES"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Allow Nagastra to access your location to locate nearby ASV-stocked hospitals and snake rescuers."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Nagastra to access photos for sighting reports and educational snake reference."
+        }
+      ]
+    ]
+  }
+}

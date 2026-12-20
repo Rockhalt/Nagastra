@@ -1,0 +1,461 @@
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { RouteName } from '../types';
+import { colors, radius, shadow, spacing } from '../theme/colors';
+import { useI18n } from '../i18n';
+import { useStore } from '../services/store';
+import { formatRelativeTime } from '../services/storage';
+import { Card } from '../components/Card';
+import { formatTimer } from '../components/SOSButton';
+
+interface Props {
+  onNavigate: (route: RouteName) => void;
+}
+
+export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
+  const { t } = useI18n();
+  const {
+    hospitals,
+    rescuers,
+    lastSyncedAt,
+    openEmergencyModal,
+    biteTimerStart,
+    elapsedSeconds,
+    startBiteTimer,
+    activeUser,
+  } = useStore();
+
+  const availableCount = hospitals.filter((h) => h.asvStatus === 'available').length;
+  const overdueCount = hospitals.filter((h) => h.asvStatus === 'verification_overdue').length;
+  const verifiedRescuerCount = rescuers.filter((r) => r.isVerified).length;
+
+  const services: {
+    route: RouteName | 'emergency';
+    label: string;
+    sub: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    bg: string;
+    fg: string;
+  }[] = [
+    {
+      route: 'emergency',
+      label: t.svcEmergency,
+      sub: t.svcEmergencySub,
+      icon: 'warning',
+      bg: colors.crimsonSoft,
+      fg: colors.crimsonDark,
+    },
+    {
+      route: 'hospitals',
+      label: t.svcHospitals,
+      sub: t.svcHospitalsSub,
+      icon: 'medkit',
+      bg: colors.emeraldSoft,
+      fg: '#065F46',
+    },
+    {
+      route: 'first_aid',
+      label: t.svcFirstAid,
+      sub: t.svcFirstAidSub,
+      icon: 'heart',
+      bg: colors.tealSoft,
+      fg: colors.tealDark,
+    },
+    {
+      route: 'rescue',
+      label: t.svcRescue,
+      sub: t.svcRescueSub,
+      icon: 'shield-checkmark',
+      bg: colors.navySoft,
+      fg: colors.navy,
+    },
+    {
+      route: 'snake_identify',
+      label: t.svcIdentify,
+      sub: t.svcIdentifySub,
+      icon: 'eye',
+      bg: colors.indigoSoft,
+      fg: colors.indigo,
+    },
+    {
+      route: 'sighting',
+      label: t.svcSighting,
+      sub: t.svcSightingSub,
+      icon: 'camera',
+      bg: colors.purpleSoft,
+      fg: colors.purple,
+    },
+  ];
+
+  return (
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      {/* Hero Emergency CTA */}
+      <Pressable
+        onPress={openEmergencyModal}
+        style={({ pressed }) => [styles.heroCard, pressed && { opacity: 0.94 }]}
+      >
+        <View style={styles.heroIconWrap}>
+          <Ionicons name="call" size={28} color={colors.white} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.heroTitle}>{t.call112}</Text>
+          <Text style={styles.heroSub}>{t.emergencyBannerSub}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={22} color="#FEE2E2" />
+      </Pressable>
+
+      {/* Active Bite Timer Strip */}
+      <Pressable
+        onPress={() => {
+          if (!biteTimerStart) startBiteTimer();
+          openEmergencyModal();
+        }}
+        style={[styles.timerStrip, biteTimerStart ? styles.timerStripActive : null]}
+      >
+        <Ionicons
+          name="timer"
+          size={20}
+          color={biteTimerStart ? colors.crimsonDark : colors.navy}
+        />
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.timerStripTitle, biteTimerStart ? { color: colors.crimsonDark } : null]}>
+            {biteTimerStart ? `${t.biteTimerTitle}: ${formatTimer(elapsedSeconds)}` : t.biteTimerStart}
+          </Text>
+          <Text style={styles.timerStripSub}>
+            {biteTimerStart ? t.biteTimerRunning : t.biteTimerHint}
+          </Text>
+        </View>
+        <Text style={styles.timerStripAction}>{biteTimerStart ? t.sosShort : '▶'}</Text>
+      </Pressable>
+
+      {/* Overdue >24h Transparency Alert */}
+      {overdueCount > 0 ? (
+        <Pressable onPress={() => onNavigate('hospitals')} style={styles.overdueBanner}>
+          <Ionicons name="time" size={18} color="#92400E" />
+          <Text style={styles.overdueText}>
+            <Text style={{ fontWeight: '800' }}>{overdueCount}</Text> {t.overdueAlertBanner}
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color="#92400E" />
+        </Pressable>
+      ) : null}
+
+      {/* Core Service Grid (matching flowchart "Select Service") */}
+      <Text style={styles.sectionTitle}>{t.selectService}</Text>
+      <View style={styles.grid}>
+        {services.map((svc) => (
+          <Pressable
+            key={svc.label}
+            onPress={() => {
+              if (svc.route === 'emergency') {
+                openEmergencyModal();
+              } else {
+                onNavigate(svc.route);
+              }
+            }}
+            style={({ pressed }) => [styles.gridCard, pressed && styles.pressed]}
+          >
+            <View style={[styles.svcIcon, { backgroundColor: svc.bg }]}>
+              <Ionicons name={svc.icon} size={22} color={svc.fg} />
+            </View>
+            <Text style={styles.svcLabel}>{svc.label}</Text>
+            <Text style={styles.svcSub}>{svc.sub}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {/* Live Offline Snapshot */}
+      <Card style={{ gap: 12 }}>
+        <View style={styles.rowBetween}>
+          <Text style={styles.cardHeading}>{t.dataSummaryTitle}</Text>
+          <Text style={styles.syncMeta}>
+            {t.lastSynced}:{' '}
+            {formatRelativeTime(lastSyncedAt, {
+              justNow: t.justNow,
+              minutesAgo: t.minutesAgo,
+              hoursAgo: t.hoursAgo,
+              daysAgo: t.daysAgo,
+              neverConfirmed: t.neverConfirmed,
+            })}
+          </Text>
+        </View>
+        <View style={styles.statsRow}>
+          <View style={[styles.statBox, { backgroundColor: colors.emeraldSoft }]}>
+            <Text style={[styles.statNum, { color: '#065F46' }]}>{availableCount}</Text>
+            <Text style={styles.statLbl}>{t.statAvailableHospitals}</Text>
+          </View>
+          <View style={[styles.statBox, { backgroundColor: colors.amberSoft }]}>
+            <Text style={[styles.statNum, { color: '#92400E' }]}>{overdueCount}</Text>
+            <Text style={styles.statLbl}>{t.statOverdueHospitals}</Text>
+          </View>
+          <View style={[styles.statBox, { backgroundColor: colors.navySoft }]}>
+            <Text style={[styles.statNum, { color: colors.navy }]}>{verifiedRescuerCount}</Text>
+            <Text style={styles.statLbl}>{t.statVerifiedRescuers}</Text>
+          </View>
+        </View>
+      </Card>
+
+      {/* Citizen Account Card (Optional Sign In / Profile) */}
+      <Pressable
+        onPress={() => onNavigate('user_auth')}
+        style={({ pressed }) => [styles.portalCard, pressed && styles.pressed]}
+      >
+        <View style={[styles.portalIcon, { backgroundColor: activeUser ? colors.emeraldSoft : colors.navySoft }]}>
+          <Ionicons
+            name={activeUser ? 'person-circle' : 'person-add'}
+            size={22}
+            color={activeUser ? '#065F46' : colors.navy}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.portalTitle}>
+            {activeUser ? activeUser.fullName : t.userHomeCardTitle}
+          </Text>
+          <Text style={styles.portalSub}>
+            {activeUser ? t.userHomeSignedInSub : t.userHomeCardSub}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.slate} />
+      </Pressable>
+
+      {/* Partner & Administration Portals */}
+      <Text style={styles.sectionTitle}>{t.portalsTitle}</Text>
+      <View style={styles.portalList}>
+        <Pressable
+          onPress={() => onNavigate('staff_portal')}
+          style={({ pressed }) => [styles.portalCard, pressed && styles.pressed]}
+        >
+          <View style={[styles.portalIcon, { backgroundColor: colors.tealSoft }]}>
+            <Ionicons name="business" size={20} color={colors.tealDark} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.portalTitle}>{t.staffPortalTitle}</Text>
+            <Text style={styles.portalSub}>{t.staffPortalSub}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.slate} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => onNavigate('admin_portal')}
+          style={({ pressed }) => [styles.portalCard, pressed && styles.pressed]}
+        >
+          <View style={[styles.portalIcon, { backgroundColor: colors.purpleSoft }]}>
+            <Ionicons name="settings" size={20} color={colors.purple} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.portalTitle}>{t.adminPortalTitle}</Text>
+            <Text style={styles.portalSub}>{t.adminPortalSub}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.slate} />
+        </Pressable>
+      </View>
+
+      <Text style={styles.footerNote}>{t.cachedOfflineNote}</Text>
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  content: {
+    padding: spacing.lg,
+    gap: 14,
+    paddingBottom: 110,
+  },
+  heroCard: {
+    backgroundColor: colors.crimson,
+    borderRadius: radius.xl,
+    padding: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    ...shadow.elevated,
+  },
+  heroIconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroTitle: {
+    color: colors.white,
+    fontSize: 19,
+    fontWeight: '900',
+  },
+  heroSub: {
+    color: '#FEE2E2',
+    fontSize: 12.5,
+    marginTop: 3,
+    lineHeight: 17,
+  },
+  timerStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  timerStripActive: {
+    backgroundColor: colors.crimsonSoft,
+    borderColor: colors.crimsonBorder,
+  },
+  timerStripTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.navy,
+    fontVariant: ['tabular-nums'],
+  },
+  timerStripSub: {
+    fontSize: 11.5,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  timerStripAction: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: colors.crimsonDark,
+    paddingHorizontal: 8,
+  },
+  overdueBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.amberSoft,
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  overdueText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#92400E',
+    lineHeight: 17,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.navy,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginTop: 2,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  gridCard: {
+    width: '48.3%',
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadow.card,
+  },
+  svcIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  svcLabel: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  svcSub: {
+    fontSize: 11.5,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cardHeading: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.navy,
+  },
+  syncMeta: {
+    fontSize: 11,
+    color: colors.textMuted,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  statBox: {
+    flex: 1,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+  },
+  statNum: {
+    fontSize: 22,
+    fontWeight: '900',
+  },
+  statLbl: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 2,
+  },
+  portalList: {
+    gap: 10,
+  },
+  portalCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadow.card,
+  },
+  portalIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  portalTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  portalSub: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 1,
+  },
+  footerNote: {
+    fontSize: 11.5,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+});
