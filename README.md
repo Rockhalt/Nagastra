@@ -5,9 +5,6 @@ Nagastra is a native **React Native (Expo SDK 58 + TypeScript)** mobile app for 
 ## Download for Android (v1.0.0)
 
 - **Direct APK Download (EAS Build):** [Download Nagastra v1.0.0 (.apk)](https://expo.dev/artifacts/eas/fPsPmz0IbTRCk2KtkmzflKpy5Lx5G5Oj8rBP4PPVrKY.apk)
-- **EAS Build Page:** https://expo.dev/accounts/rockhalt/projects/nagastra/builds/c8c97dad-9a5b-4261-8a42-f8bc190ae3be
-
-![Nagastra Android APK QR Code](./nagastra-apk-qr.png)
 
 > **Note:** Expo EAS artifact links expire after ~14 days (`2027-01-03`). To keep the download permanent, attach the `.apk` file to a **GitHub Release (`v1.0.0`)** in this repository and update the link above.
 
