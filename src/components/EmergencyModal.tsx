@@ -1,6 +1,7 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius, shadow, spacing } from '../theme/colors';
 import { useI18n } from '../i18n';
 import { useStore } from '../services/store';
@@ -15,6 +16,7 @@ interface Props {
 
 export const EmergencyModal: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAid }) => {
   const { t } = useI18n();
+  const insets = useSafeAreaInsets();
   const {
     emergencyModalOpen,
     closeEmergencyModal,
@@ -23,6 +25,7 @@ export const EmergencyModal: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAi
     startBiteTimer,
     stopBiteTimer,
     coords,
+    resolvedAddress,
     refreshLocation,
     isLocating,
     hospitals,
@@ -66,7 +69,7 @@ export const EmergencyModal: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAi
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.body}>
+          <ScrollView contentContainerStyle={[styles.body, { paddingBottom: Math.max(insets.bottom, 20) + 12 }]}>
             {/* One-tap 112 Emergency Button */}
             <Pressable
               onPress={handleCall112}
@@ -120,7 +123,10 @@ export const EmergencyModal: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAi
                   <Text style={styles.refreshText}>{isLocating ? t.loading : t.refreshGps}</Text>
                 </Pressable>
               </View>
-              <Text style={styles.coordsText}>{formatCoords(coords)}</Text>
+              <Text style={styles.coordsText}>
+                {resolvedAddress ? `${resolvedAddress} • ` : ''}
+                {formatCoords(coords)}
+              </Text>
               <Text style={styles.coordsSub}>
                 {coords.source === 'gps' ? t.gpsActive : t.gpsFallback}
               </Text>

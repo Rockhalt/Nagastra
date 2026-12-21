@@ -30,11 +30,14 @@
         "backgroundColor": "#0F2744"
       },
       "permissions": [
-        "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION",
-        "CALL_PHONE",
-        "CAMERA",
-        "READ_MEDIA_IMAGES"
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.CALL_PHONE",
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "plugins": [
@@ -50,6 +53,11 @@
           "photosPermission": "Allow Nagastra to access photos for sighting reports and educational snake reference."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "9afb41d2-4612-40e2-8f23-bfe592303c97"
+      }
+    }
   }
 }

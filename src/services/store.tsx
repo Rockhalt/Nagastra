@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
+import * as Network from 'expo-network';
 import {
   AsvCategory,
   AsvStatus,
@@ -35,20 +37,38 @@ import {
   saveBiteTimerStart,
   saveCachedSnapshot,
 } from './storage';
-import { DEFAULT_COORDS, haversineKm, requestCurrentLocation } from './geo';
+import {
+  DEFAULT_COORDS,
+  haversineKm,
+  requestCurrentLocation,
+  reverseGeocodeCoords,
+} from './geo';
 import { getSupabase, isSupabaseConfigured } from './supabase';
+import {
+  appendSyncOp,
+  checkInternetReachable,
+  flushSyncQueue,
+  loadSyncQueue,
+  pullRemoteState,
+  SyncOperation,
+} from './sync';
 
 const uid = (prefix: string) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
 interface StoreContextValue {
-  // Hydration & sync
+  // Hydration & live internet sync
   isReady: boolean;
   isOfflineCached: boolean;
+  isOnline: boolean;
+  isSyncing: boolean;
+  pendingSyncCount: number;
   supabaseEnabled: boolean;
   lastSyncedAt: string;
+  syncNow: () => Promise<void>;
 
-  // GPS
+  // GPS + live online reverse-geocoded address
   coords: Coordinates;
+  resolvedAddress: string | null;
   isLocating: boolean;
   refreshLocation: () => Promise<Coordinates>;
 
@@ -123,10 +143,15 @@ interface StoreContextValue {
     sightedAt: string;
   }) => SnakeSighting;
 
-  // Actions: Normal User (Citizen) Auth & Profile
+  // Actions: Normal User (Citizen) Auth & Profile (Supabase Auth + offline fallback)
   users: UserAccount[];
   activeUser: UserAccount | null;
-  loginUser: (phone: string, pin: string) => boolean;
+  sessionRemovedNotice: boolean;
+  clearSessionRemovedNotice: () => void;
+  loginUser: (
+    phone: string,
+    pin: string
+  ) => Promise<{ ok: boolean; error?: 'invalid_creds' | 'cloud_error'; message?: string }>;
   registerUser: (params: {
     fullName: string;
     phone: string;
@@ -135,7 +160,11 @@ interface StoreContextValue {
     emergencyContactName?: string;
     emergencyContactPhone?: string;
     pin: string;
-  }) => { ok: boolean; error?: 'invalid_phone' | 'pin_short' | 'phone_exists' };
+  }) => Promise<{
+    ok: boolean;
+    error?: 'invalid_phone' | 'pin_short' | 'phone_exists' | 'email_confirm_required' | 'cloud_error';
+    message?: string;
+  }>;
   updateUserProfile: (params: {
     fullName: string;
     email?: string;
@@ -159,9 +188,13 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isReady, setIsReady] = useState(false);
   const [isOfflineCached, setIsOfflineCached] = useState(true);
+  const [isOnline, setIsOnline] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>(new Date().toISOString());
 
   const [coords, setCoords] = useState<Coordinates>(DEFAULT_COORDS);
+  const [resolvedAddress, setResolvedAddress] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState(false);
 
   const [biteTimerStart, setBiteTimerStart] = useState<number | null>(null);
@@ -179,6 +212,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [users, setUsers] = useState<UserAccount[]>(INITIAL_USERS);
   const [activeUser, setActiveUser] = useState<UserAccount | null>(null);
+  const [sessionRemovedNotice, setSessionRemovedNotice] = useState(false);
   const [activeStaff, setActiveStaff] = useState<HospitalStaff | null>(null);
   const [isAdminAuthed, setIsAdminAuthed] = useState(false);
 
@@ -242,9 +276,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setIsReady(true);
 
       // Soft background GPS fetch (never blocks offline first paint)
-      requestCurrentLocation().then((pos) => {
-        if (mounted) setCoords(pos);
-      });
+      const [initialOnline, queued, pos] = await Promise.all([
+        checkInternetReachable(),
+        loadSyncQueue(),
+        requestCurrentLocation(),
+      ]);
+      if (!mounted) return;
+      setIsOnline(initialOnline);
+      setPendingSyncCount(queued.length);
+      setCoords(pos);
+      if (initialOnline && pos.source === 'gps') {
+        reverseGeocodeCoords(pos).then((addr) => {
+          if (mounted && addr) setResolvedAddress(addr);
+        });
+      }
     })();
 
     return () => {
@@ -293,10 +338,193 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => clearInterval(id);
   }, [biteTimerStart]);
 
+  const clearSessionRemovedNotice = useCallback(() => setSessionRemovedNotice(false), []);
+
+  const isUuidVal = (val: string) =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
+  const forceClearDeletedUser = useCallback((deletedId: string) => {
+    const sb = getSupabase();
+    if (sb) {
+      sb.auth.signOut({ scope: 'local' }).catch(() => {});
+    }
+    setActiveUser(null);
+    setUsers((prev) => prev.filter((u) => u.id !== deletedId));
+    saveActiveUserId(null);
+    setSessionRemovedNotice(true);
+  }, []);
+
+  /**
+   * Verifies directly with the Supabase server that the currently signed-in cloud user
+   * still exists in BOTH auth.users and public.user_profiles.
+   * Does NOT log users out when offline or on transient network timeouts.
+   */
+  const verifyActiveSession = useCallback(async () => {
+    if (!isSupabaseConfigured || !activeUser || !isUuidVal(activeUser.id)) return;
+    const online = await checkInternetReachable();
+    if (!online) return;
+    const sb = getSupabase();
+    if (!sb) return;
+
+    try {
+      const { data, error } = await sb.auth.getUser();
+      if (error) {
+        const msg = (error.message || '').toLowerCase();
+        const status = (error as { status?: number }).status;
+        const definitiveInvalid =
+          status === 401 ||
+          status === 403 ||
+          status === 404 ||
+          msg.includes('user from sub claim') ||
+          msg.includes('does not exist') ||
+          msg.includes('not found') ||
+          msg.includes('invalid jwt') ||
+          msg.includes('session_not_found') ||
+          msg.includes('auth session missing');
+        if (definitiveInvalid) {
+          forceClearDeletedUser(activeUser.id);
+        }
+        return;
+      }
+
+      if (!data.user || data.user.id !== activeUser.id) {
+        forceClearDeletedUser(activeUser.id);
+        return;
+      }
+
+      // Also verify the user's profile row still exists in public.user_profiles
+      const { data: prof, error: profErr } = await sb
+        .from('user_profiles')
+        .select('id')
+        .eq('id', activeUser.id)
+        .maybeSingle();
+
+      if (!profErr && !prof) {
+        forceClearDeletedUser(activeUser.id);
+      }
+    } catch {
+      // Transient network drop — keep user signed in offline
+    }
+  }, [activeUser, forceClearDeletedUser]);
+
+  const syncNow = useCallback(async () => {
+    const online = await checkInternetReachable();
+    setIsOnline(online);
+    if (!online) return;
+
+    setIsSyncing(true);
+    try {
+      // Verify active user still exists in Supabase before syncing
+      await verifyActiveSession();
+
+      // Refresh online reverse-geocoded address when connected
+      if (coords.source === 'gps') {
+        reverseGeocodeCoords(coords).then((addr) => {
+          if (addr) setResolvedAddress(addr);
+        });
+      }
+
+      if (isSupabaseConfigured) {
+        const { remaining } = await flushSyncQueue();
+        setPendingSyncCount(remaining.length);
+
+        const remote = await pullRemoteState();
+        if (remote) {
+          if (remote.hospitals && remote.hospitals.length > 0) {
+            const { updated } = applyOverdueRule(remote.hospitals);
+            setHospitals(updated);
+          }
+          if (remote.rescuers && remote.rescuers.length > 0) {
+            setRescuers(remote.rescuers);
+          }
+          if (remote.sightings && remote.sightings.length > 0) {
+            setSightings(remote.sightings);
+          }
+          setLastSyncedAt(new Date().toISOString());
+        }
+      } else {
+        setLastSyncedAt(new Date().toISOString());
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [coords, verifyActiveSession]);
+
+  // Listen for live internet connectivity changes (auto-sync when reconnecting)
+  useEffect(() => {
+    const subscription = Network.addNetworkStateListener((state) => {
+      const reachable = Boolean(state.isConnected) && state.isInternetReachable !== false;
+      setIsOnline((prev) => {
+        if (!prev && reachable) {
+          syncNow().catch(() => {});
+        }
+        return reachable;
+      });
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [syncNow]);
+
+  // Trigger initial sync once hydrated & online
+  useEffect(() => {
+    if (isReady && isOnline && isSupabaseConfigured) {
+      syncNow().catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isReady, isOnline]);
+
+  // Continuously verify cloud user still exists (on foreground resume & every 30s online)
+  useEffect(() => {
+    if (!isReady || !isSupabaseConfigured || !activeUser || !isUuidVal(activeUser.id)) return;
+
+    verifyActiveSession().catch(() => {});
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        verifyActiveSession().catch(() => {});
+      }
+    });
+
+    const intervalId = setInterval(() => {
+      verifyActiveSession().catch(() => {});
+    }, 30000);
+
+    return () => {
+      appStateSub.remove();
+      clearInterval(intervalId);
+    };
+  }, [isReady, activeUser, verifyActiveSession]);
+
+  const queueAndMaybeSync = useCallback((op: SyncOperation) => {
+    appendSyncOp(op).then((nextQueue) => {
+      setPendingSyncCount(nextQueue.length);
+      if (isSupabaseConfigured) {
+        checkInternetReachable().then((online) => {
+          setIsOnline(online);
+          if (online) {
+            flushSyncQueue().then(({ remaining }) => {
+              setPendingSyncCount(remaining.length);
+              if (remaining.length < nextQueue.length) {
+                setLastSyncedAt(new Date().toISOString());
+              }
+            });
+          }
+        });
+      }
+    });
+  }, []);
+
   const refreshLocation = useCallback(async () => {
     setIsLocating(true);
     const next = await requestCurrentLocation();
     setCoords(next);
+    const online = await checkInternetReachable();
+    setIsOnline(online);
+    if (online && next.source === 'gps') {
+      const addr = await reverseGeocodeCoords(next);
+      if (addr) setResolvedAddress(addr);
+    }
     setIsLocating(false);
     return next;
   }, []);
@@ -330,20 +558,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
       setEmergencyReports((prev) => [report, ...prev]);
 
-      // Optional Supabase fire-and-forget sync
-      const sb = getSupabase();
-      if (sb) {
-        sb.from('emergency_reports').insert({
+      queueAndMaybeSync({
+        id: uid('op'),
+        kind: 'emergency_create',
+        createdAt: report.createdAt,
+        payload: {
           district: report.district,
           latitude: report.latitude,
           longitude: report.longitude,
-          bite_timestamp: report.biteTimestamp,
-          called_112: report.called112,
+          biteTimestamp: report.biteTimestamp,
+          called112: report.called112,
           notes: report.notes,
-        }).then(() => setLastSyncedAt(new Date().toISOString()));
-      }
+        },
+      });
     },
-    [activeUser, biteTimerStart, coords]
+    [activeUser, biteTimerStart, coords, queueAndMaybeSync]
   );
 
   const resolveEmergencyReport = useCallback((reportId: string) => {
@@ -416,8 +645,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
       setUpdateHistory((prev) => [newLog, ...prev]);
       setLastSyncedAt(nowIso);
+
+      queueAndMaybeSync({
+        id: uid('op'),
+        kind: 'hospital_asv_update',
+        createdAt: nowIso,
+        payload: {
+          hospitalId: params.hospitalId,
+          hospitalName: targetHospitalName || params.hospitalId,
+          categoryId: params.categoryId,
+          previousStatus: prevStatus,
+          status: params.status,
+          vialsCount: params.vialsCount,
+          updatedById: params.updatedById,
+          updatedByName: params.updatedByName,
+          verificationSource: params.verificationSource,
+          notes: params.notes || '',
+          confirmedAt: nowIso,
+        },
+      });
     },
-    []
+    [queueAndMaybeSync]
   );
 
   const addHospital = useCallback(
@@ -457,8 +705,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
       setHospitals((prev) => [created, ...prev]);
       setLastSyncedAt(new Date().toISOString());
+
+      queueAndMaybeSync({
+        id: uid('op'),
+        kind: 'hospital_add',
+        createdAt: new Date().toISOString(),
+        payload: {
+          name: created.name,
+          district: created.district,
+          taluka: created.taluka,
+          address: created.address,
+          phone: created.phone,
+          latitude: created.latitude,
+          longitude: created.longitude,
+          facilityType: created.facilityType,
+          onGovernmentList: created.onGovernmentList,
+          hasIcuVentilator: created.hasIcuVentilator,
+          updateModel: created.updateModel,
+        },
+      });
     },
-    [coords]
+    [coords, queueAndMaybeSync]
   );
 
   const toggleHospitalVerified = useCallback((hospitalId: string) => {
@@ -520,9 +787,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updatedAt: nowIso,
       };
       setRescueRequests((prev) => [req, ...prev]);
+      queueAndMaybeSync({
+        id: uid('op'),
+        kind: 'rescue_request_create',
+        createdAt: req.createdAt,
+        payload: {
+          callerName: req.callerName,
+          callerPhone: req.callerPhone,
+          district: req.district,
+          locationLabel: req.locationLabel,
+          latitude: req.latitude,
+          longitude: req.longitude,
+          description: req.description,
+          status: req.status,
+        },
+      });
       return req;
     },
-    [activeUser, coords, rescuers]
+    [activeUser, coords, queueAndMaybeSync, rescuers]
   );
 
   const acceptRescueRequest = useCallback((requestId: string) => {
@@ -601,43 +883,118 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
       setSightings((prev) => [s, ...prev]);
 
-      const sb = getSupabase();
-      if (sb) {
-        sb.from('snake_sightings').insert({
-          species_hint: s.speciesHint,
+      queueAndMaybeSync({
+        id: uid('op'),
+        kind: 'sighting_create',
+        createdAt: s.reportedAt,
+        payload: {
+          speciesHint: s.speciesHint,
           district: s.district,
-          location_label: s.locationLabel,
+          locationLabel: s.locationLabel,
           latitude: s.latitude,
           longitude: s.longitude,
           habitat: s.habitat,
           notes: s.notes,
-          sighted_at: s.sightedAt,
-        }).then(() => setLastSyncedAt(new Date().toISOString()));
-      }
+          sightedAt: s.sightedAt,
+        },
+      });
       return s;
     },
-    [activeUser, coords]
+    [activeUser, coords, queueAndMaybeSync]
   );
 
+  const phoneToAuthEmail = (cleanedPhone: string) => `${cleanedPhone}@users.nagastra.app`;
+  const resolveLoginAuthEmail = (identifier: string) => {
+    const trimmed = identifier.trim();
+    if (trimmed.includes('@')) return trimmed.toLowerCase();
+    return phoneToAuthEmail(trimmed.replace(/\D/g, ''));
+  };
+  const isUuid = (val: string) =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
   const loginUser = useCallback(
-    (phone: string, pin: string) => {
-      const cleaned = phone.replace(/\D/g, '');
-      const matched = users.find(
-        (u) => u.phone.replace(/\D/g, '') === cleaned && u.pin === pin.trim()
-      );
-      if (!matched) return false;
+    async (
+      identifier: string,
+      pin: string
+    ): Promise<{ ok: boolean; error?: 'invalid_creds' | 'cloud_error'; message?: string }> => {
+      const trimmedId = identifier.trim();
+      const cleaned = trimmedId.replace(/\D/g, '');
+      const password = pin.trim();
+      const sb = getSupabase();
+      const online = isSupabaseConfigured ? await checkInternetReachable() : false;
+
+      if (sb && online) {
+        try {
+          const authEmail = resolveLoginAuthEmail(trimmedId);
+          const { data, error } = await sb.auth.signInWithPassword({
+            email: authEmail,
+            password,
+          });
+          if (!error && data.user) {
+            const { data: prof } = await sb
+              .from('user_profiles')
+              .select('*')
+              .eq('id', data.user.id)
+              .maybeSingle();
+            const meta = (data.user.user_metadata || {}) as Record<string, string | undefined>;
+            const nowIso = new Date().toISOString();
+            const cloudUser: UserAccount = {
+              id: data.user.id,
+              fullName: prof?.full_name || meta.full_name || 'Nagastra User',
+              phone: prof?.phone || meta.phone || cleaned,
+              email:
+                prof?.email ||
+                meta.email ||
+                (data.user.email && !data.user.email.endsWith('@users.nagastra.app')
+                  ? data.user.email
+                  : ''),
+              district: prof?.district || meta.district || 'Pune',
+              emergencyContactName:
+                prof?.emergency_contact_name || meta.emergency_contact_name || '',
+              emergencyContactPhone:
+                prof?.emergency_contact_phone || meta.emergency_contact_phone || '',
+              pin: '',
+              createdAt: prof?.created_at || data.user.created_at || nowIso,
+              lastLoginAt: nowIso,
+            };
+            setActiveUser(cloudUser);
+            setUsers((prev) => {
+              const rest = prev.filter((u) => u.id !== cloudUser.id && u.phone !== cloudUser.phone);
+              return [cloudUser, ...rest];
+            });
+            saveActiveUserId(cloudUser.id);
+            return { ok: true };
+          }
+          // Fall through to local offline check (e.g., demo account 9876543210 / 1234)
+        } catch (err) {
+          return {
+            ok: false,
+            error: 'cloud_error',
+            message: err instanceof Error ? err.message : String(err),
+          };
+        }
+      }
+
+      const matched = users.find((u) => {
+        if (u.pin === '' || u.pin !== password) return false;
+        if (trimmedId.includes('@')) {
+          return (u.email || '').toLowerCase() === trimmedId.toLowerCase();
+        }
+        return cleaned.length > 0 && u.phone.replace(/\D/g, '') === cleaned;
+      });
+      if (!matched) return { ok: false, error: 'invalid_creds' };
       const nowIso = new Date().toISOString();
       const updatedUser: UserAccount = { ...matched, lastLoginAt: nowIso };
       setActiveUser(updatedUser);
       setUsers((prev) => prev.map((u) => (u.id === matched.id ? updatedUser : u)));
       saveActiveUserId(matched.id);
-      return true;
+      return { ok: true };
     },
     [users]
   );
 
   const registerUser = useCallback(
-    (params: {
+    async (params: {
       fullName: string;
       phone: string;
       email?: string;
@@ -645,14 +1002,103 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       emergencyContactName?: string;
       emergencyContactPhone?: string;
       pin: string;
-    }): { ok: boolean; error?: 'invalid_phone' | 'pin_short' | 'phone_exists' } => {
+    }): Promise<{
+      ok: boolean;
+      error?: 'invalid_phone' | 'pin_short' | 'phone_exists' | 'email_confirm_required' | 'cloud_error';
+      message?: string;
+    }> => {
       const cleaned = params.phone.replace(/\D/g, '');
+      const password = params.pin.trim();
       if (cleaned.length < 10) return { ok: false, error: 'invalid_phone' };
-      if (params.pin.trim().length < 4) return { ok: false, error: 'pin_short' };
+      if (password.length < 6) return { ok: false, error: 'pin_short' };
+
+      const sb = getSupabase();
+      const online = isSupabaseConfigured ? await checkInternetReachable() : false;
+
+      if (sb && online) {
+        try {
+          const rawEmail = params.email?.trim().toLowerCase() || '';
+          const authEmail = rawEmail.includes('@') ? rawEmail : phoneToAuthEmail(cleaned);
+          const { data, error } = await sb.auth.signUp({
+            email: authEmail,
+            password,
+            options: {
+              data: {
+                full_name: params.fullName.trim(),
+                phone: cleaned,
+                email: rawEmail,
+                district: params.district,
+                emergency_contact_name: params.emergencyContactName?.trim() || '',
+                emergency_contact_phone: params.emergencyContactPhone?.replace(/\D/g, '') || '',
+              },
+            },
+          });
+
+          if (error) {
+            if (error.message.toLowerCase().includes('already')) {
+              return { ok: false, error: 'phone_exists' };
+            }
+            return { ok: false, error: 'cloud_error', message: error.message };
+          }
+
+          if (data.user && !data.session) {
+            // Supabase "Confirm email" is enabled; user exists in auth.users
+            return { ok: false, error: 'email_confirm_required' };
+          }
+
+          if (data.user) {
+            const nowIso = new Date().toISOString();
+            const profileRow = {
+              id: data.user.id,
+              full_name: params.fullName.trim(),
+              phone: cleaned,
+              email: params.email?.trim() || null,
+              district: params.district,
+              emergency_contact_name: params.emergencyContactName?.trim() || '',
+              emergency_contact_phone: params.emergencyContactPhone?.replace(/\D/g, '') || '',
+              updated_at: nowIso,
+            };
+            const { error: profErr } = await sb.from('user_profiles').upsert(profileRow, {
+              onConflict: 'id',
+            });
+            if (profErr) {
+              return { ok: false, error: 'cloud_error', message: profErr.message };
+            }
+
+            const cloudUser: UserAccount = {
+              id: data.user.id,
+              fullName: profileRow.full_name,
+              phone: profileRow.phone,
+              email: profileRow.email || '',
+              district: profileRow.district,
+              emergencyContactName: profileRow.emergency_contact_name,
+              emergencyContactPhone: profileRow.emergency_contact_phone,
+              pin: '',
+              createdAt: nowIso,
+              lastLoginAt: nowIso,
+            };
+            setUsers((prev) => {
+              const rest = prev.filter((u) => u.id !== cloudUser.id && u.phone !== cloudUser.phone);
+              return [cloudUser, ...rest];
+            });
+            setActiveUser(cloudUser);
+            saveActiveUserId(cloudUser.id);
+            setLastSyncedAt(nowIso);
+            return { ok: true };
+          }
+        } catch (err) {
+          return {
+            ok: false,
+            error: 'cloud_error',
+            message: err instanceof Error ? err.message : String(err),
+          };
+        }
+      }
+
+      // Offline fallback (no internet or Supabase not configured)
       if (users.some((u) => u.phone.replace(/\D/g, '') === cleaned)) {
         return { ok: false, error: 'phone_exists' };
       }
-
       const nowIso = new Date().toISOString();
       const created: UserAccount = {
         id: uid('user'),
@@ -662,7 +1108,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         district: params.district,
         emergencyContactName: params.emergencyContactName?.trim() || '',
         emergencyContactPhone: params.emergencyContactPhone?.replace(/\D/g, '') || '',
-        pin: params.pin.trim(),
+        pin: password,
         createdAt: nowIso,
         lastLoginAt: nowIso,
       };
@@ -693,11 +1139,36 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
       setActiveUser(updated);
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+
+      const sb = getSupabase();
+      if (sb && isUuid(updated.id)) {
+        sb.from('user_profiles')
+          .upsert(
+            {
+              id: updated.id,
+              full_name: updated.fullName,
+              phone: updated.phone,
+              email: updated.email || null,
+              district: updated.district,
+              emergency_contact_name: updated.emergencyContactName || '',
+              emergency_contact_phone: updated.emergencyContactPhone || '',
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'id' }
+          )
+          .then(({ error }) => {
+            if (!error) setLastSyncedAt(new Date().toISOString());
+          });
+      }
     },
     [activeUser]
   );
 
   const logoutUser = useCallback(() => {
+    const sb = getSupabase();
+    if (sb) {
+      sb.auth.signOut().catch(() => {});
+    }
     setActiveUser(null);
     saveActiveUserId(null);
   }, []);
@@ -735,9 +1206,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       value={{
         isReady,
         isOfflineCached,
+        isOnline,
+        isSyncing,
+        pendingSyncCount,
         supabaseEnabled: isSupabaseConfigured,
         lastSyncedAt,
+        syncNow,
         coords,
+        resolvedAddress,
         isLocating,
         refreshLocation,
         biteTimerStart,
@@ -769,6 +1245,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addSighting,
         users,
         activeUser,
+        sessionRemovedNotice,
+        clearSessionRemovedNotice,
         loginUser,
         registerUser,
         updateUserProfile,

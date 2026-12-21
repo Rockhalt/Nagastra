@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ALL_DISTRICTS } from '../data/seed';
 import { colors, radius, spacing } from '../theme/colors';
@@ -22,7 +22,16 @@ export const HospitalsScreen: React.FC<Props> = ({
   onClearCategoryFilter,
 }) => {
   const { t, loc } = useI18n();
-  const { hospitals, asvCategories, coords, isLocating, refreshLocation } = useStore();
+  const {
+    hospitals,
+    asvCategories,
+    coords,
+    resolvedAddress,
+    isLocating,
+    isSyncing,
+    refreshLocation,
+    syncNow,
+  } = useStore();
 
   const [query, setQuery] = useState('');
   const [district, setDistrict] = useState<string>('ALL');
@@ -67,7 +76,21 @@ export const HospitalsScreen: React.FC<Props> = ({
   };
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl
+          refreshing={isSyncing}
+          onRefresh={() => {
+            syncNow();
+            refreshLocation();
+          }}
+          tintColor={colors.navy}
+          colors={[colors.navy]}
+        />
+      }
+    >
       {/* GPS bar */}
       <View style={styles.gpsBar}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
@@ -77,7 +100,7 @@ export const HospitalsScreen: React.FC<Props> = ({
             color={coords.source === 'gps' ? colors.tealDark : colors.slate}
           />
           <Text style={styles.gpsText} numberOfLines={1}>
-            {coords.source === 'gps' ? t.gpsActive : t.gpsFallback}
+            {resolvedAddress || (coords.source === 'gps' ? t.gpsActive : t.gpsFallback)}
           </Text>
         </View>
         <Pressable onPress={() => refreshLocation()} style={styles.gpsRefresh}>

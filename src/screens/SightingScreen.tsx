@@ -11,7 +11,7 @@ import { Card } from '../components/Card';
 
 export const SightingScreen: React.FC = () => {
   const { t } = useI18n();
-  const { sightings, addSighting, coords, refreshLocation, activeUser } = useStore();
+  const { sightings, addSighting, coords, resolvedAddress, refreshLocation, activeUser } = useStore();
 
   const [speciesHint, setSpeciesHint] = useState('');
   const [district, setDistrict] = useState(activeUser?.district || 'Pune');
@@ -62,10 +62,21 @@ export const SightingScreen: React.FC = () => {
       <Text style={styles.intro}>{t.sightingIntro}</Text>
 
       <Card style={{ gap: 10 }}>
-        {/* GPS snapshot */}
+        {/* GPS snapshot (shows live online place name when connected) */}
         <View style={styles.gpsBox}>
           <Ionicons name="location" size={16} color={colors.tealDark} />
-          <Text style={styles.gpsText}>{formatCoords(coords)}</Text>
+          <Pressable
+            style={{ flex: 1 }}
+            onPress={() => {
+              if (resolvedAddress && !locationLabel.trim()) {
+                setLocationLabel(resolvedAddress);
+              }
+            }}
+          >
+            <Text style={styles.gpsText} numberOfLines={1}>
+              {resolvedAddress ? `${resolvedAddress} • ${formatCoords(coords)}` : formatCoords(coords)}
+            </Text>
+          </Pressable>
           <Pressable onPress={() => refreshLocation()}>
             <Text style={styles.refresh}>{t.refreshGps}</Text>
           </Pressable>

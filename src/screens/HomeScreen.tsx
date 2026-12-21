@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteName } from '../types';
 import { colors, radius, shadow, spacing } from '../theme/colors';
@@ -24,6 +24,12 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
     elapsedSeconds,
     startBiteTimer,
     activeUser,
+    isOnline,
+    isSyncing,
+    pendingSyncCount,
+    supabaseEnabled,
+    syncNow,
+    refreshLocation,
   } = useStore();
 
   const availableCount = hospitals.filter((h) => h.asvStatus === 'available').length;
@@ -89,7 +95,21 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
   ];
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl
+          refreshing={isSyncing}
+          onRefresh={() => {
+            syncNow();
+            refreshLocation();
+          }}
+          tintColor={colors.navy}
+          colors={[colors.navy]}
+        />
+      }
+    >
       {/* Hero Emergency CTA */}
       <Pressable
         onPress={openEmergencyModal}
@@ -168,17 +188,31 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
       <Card style={{ gap: 12 }}>
         <View style={styles.rowBetween}>
           <Text style={styles.cardHeading}>{t.dataSummaryTitle}</Text>
-          <Text style={styles.syncMeta}>
-            {t.lastSynced}:{' '}
-            {formatRelativeTime(lastSyncedAt, {
-              justNow: t.justNow,
-              minutesAgo: t.minutesAgo,
-              hoursAgo: t.hoursAgo,
-              daysAgo: t.daysAgo,
-              neverConfirmed: t.neverConfirmed,
-            })}
-          </Text>
+          <Pressable
+            onPress={() => syncNow()}
+            style={({ pressed }) => [styles.syncBtn, pressed && { opacity: 0.7 }]}
+          >
+            <Ionicons name={isSyncing ? 'sync' : 'refresh'} size={13} color={colors.navy} />
+            <Text style={styles.syncBtnText}>
+              {isSyncing ? t.netSyncing : t.netSyncNow}
+            </Text>
+          </Pressable>
         </View>
+        <Text style={styles.syncMeta}>
+          {isOnline ? t.netOnline : t.netOffline}
+          {pendingSyncCount > 0 ? ` • ${pendingSyncCount} ${t.netPending}` : ''} •{' '}
+          {t.netSyncedAt}:{' '}
+          {formatRelativeTime(lastSyncedAt, {
+            justNow: t.justNow,
+            minutesAgo: t.minutesAgo,
+            hoursAgo: t.hoursAgo,
+            daysAgo: t.daysAgo,
+            neverConfirmed: t.neverConfirmed,
+          })}
+        </Text>
+        {!supabaseEnabled ? (
+          <Text style={styles.cloudHint}>{t.netCloudReady}</Text>
+        ) : null}
         <View style={styles.statsRow}>
           <View style={[styles.statBox, { backgroundColor: colors.emeraldSoft }]}>
             <Text style={[styles.statNum, { color: '#065F46' }]}>{availableCount}</Text>
@@ -395,6 +429,25 @@ const styles = StyleSheet.create({
   syncMeta: {
     fontSize: 11,
     color: colors.textMuted,
+  },
+  syncBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.navySoft,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+  },
+  syncBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.navy,
+  },
+  cloudHint: {
+    fontSize: 10.5,
+    color: colors.tealDark,
+    fontWeight: '600',
   },
   statsRow: {
     flexDirection: 'row',

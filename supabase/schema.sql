@@ -219,6 +219,69 @@ alter table public.user_profiles enable row level security;
 
 create policy "Users manage own profile" on public.user_profiles for all using (auth.uid() = id) with check (auth.uid() = id);
 
+-- 13. Auto-create user_profiles row AND populate auth.users.phone on signup
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public, auth
+as $$
+declare
+  raw_digits text;
+  norm_phone text;
+  clean_email text;
+begin
+  raw_digits := regexp_replace(coalesce(new.raw_user_meta_data->>'phone', ''), '\D', '', 'g');
+  clean_email := coalesce(
+    nullif(trim(new.raw_user_meta_data->>'email'), ''),
+    case when new.email like '%@users.nagastra.app' then null else new.email end
+  );
+
+  -- Mirror the mobile number into auth.users.phone so it appears in Authentication -> Users
+  if length(raw_digits) >= 10 and (new.phone is null or new.phone = '') then
+    norm_phone := case when length(raw_digits) = 10 then '91' || raw_digits else raw_digits end;
+    if not exists (select 1 from auth.users where phone = norm_phone and id <> new.id) then
+      update auth.users
+      set phone = norm_phone,
+          phone_confirmed_at = coalesce(phone_confirmed_at, now())
+      where id = new.id;
+    end if;
+  end if;
+
+  insert into public.user_profiles (
+    id,
+    full_name,
+    phone,
+    email,
+    district,
+    emergency_contact_name,
+    emergency_contact_phone
+  )
+  values (
+    new.id,
+    coalesce(nullif(trim(new.raw_user_meta_data->>'full_name'), ''), 'Nagastra User'),
+    coalesce(nullif(raw_digits, ''), split_part(new.email, '@', 1)),
+    clean_email,
+    coalesce(nullif(trim(new.raw_user_meta_data->>'district'), ''), 'Pune'),
+    coalesce(trim(new.raw_user_meta_data->>'emergency_contact_name'), ''),
+    coalesce(trim(new.raw_user_meta_data->>'emergency_contact_phone'), '')
+  )
+  on conflict (id) do update set
+    full_name = excluded.full_name,
+    email = coalesce(excluded.email, public.user_profiles.email),
+    phone = excluded.phone,
+    district = excluded.district,
+    emergency_contact_name = excluded.emergency_contact_name,
+    emergency_contact_phone = excluded.emergency_contact_phone,
+    updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
 create policy "Public read ASV categories" on public.asv_categories for select using (true);
 create policy "Public read hospitals" on public.hospitals for select using (true);
 create policy "Public read hospital ASV stock" on public.hospital_asv_stock for select using (true);

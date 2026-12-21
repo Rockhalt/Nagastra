@@ -39,6 +39,49 @@ export const requestCurrentLocation = async (): Promise<Coordinates> => {
   }
 };
 
+/**
+ * Online reverse geocoding via OpenStreetMap Nominatim (free, no API key required).
+ * Returns a short readable address (e.g., "Parel, Mumbai") when online, or null when offline.
+ */
+export const reverseGeocodeCoords = async (coords: Coordinates): Promise<string | null> => {
+  if (coords.source !== 'gps') return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${coords.latitude}&lon=${coords.longitude}&zoom=14&addressdetails=1`;
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'NagastraEmergencyApp/1.0',
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      display_name?: string;
+      address?: {
+        suburb?: string;
+        neighbourhood?: string;
+        village?: string;
+        town?: string;
+        city?: string;
+        state_district?: string;
+        county?: string;
+      };
+    };
+    const addr = data.address;
+    if (!addr) return data.display_name ? data.display_name.split(',').slice(0, 2).join(', ') : null;
+    const area = addr.suburb || addr.neighbourhood || addr.village || addr.town;
+    const city = addr.city || addr.state_district || addr.county;
+    if (area && city && area !== city) return `${area}, ${city}`;
+    return area || city || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const callPhoneNumber = (phone: string): void => {
   const cleaned = phone.replace(/[^\d+]/g, '');
   const url = `tel:${cleaned}`;
@@ -50,7 +93,7 @@ export const openMapNavigation = (lat: number, lng: number, label: string): void
   const url =
     Platform.OS === 'ios'
       ? `maps://?daddr=${lat},${lng}&q=${encodedLabel}`
-      : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&destination_place_id=${encodedLabel}`;
+      : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
   Linking.openURL(url).catch(() => {});
 };
 

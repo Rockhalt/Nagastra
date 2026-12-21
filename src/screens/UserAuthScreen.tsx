@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ALL_DISTRICTS } from '../data/seed';
 import { colors, radius, spacing } from '../theme/colors';
@@ -10,12 +10,20 @@ import { Card } from '../components/Card';
 
 interface Props {
   onContinueGuest: () => void;
+  onAuthSuccess?: () => void;
+  onSignedOut?: () => void;
 }
 
-export const UserAuthScreen: React.FC<Props> = ({ onContinueGuest }) => {
+export const UserAuthScreen: React.FC<Props> = ({
+  onContinueGuest,
+  onAuthSuccess,
+  onSignedOut,
+}) => {
   const { t } = useI18n();
   const {
     activeUser,
+    sessionRemovedNotice,
+    clearSessionRemovedNotice,
     loginUser,
     registerUser,
     updateUserProfile,
@@ -27,7 +35,7 @@ export const UserAuthScreen: React.FC<Props> = ({ onContinueGuest }) => {
 
   // Auth form state
   const [mode, setMode] = useState<'login' | 'signup'>('login');
-  const [phone, setPhone] = useState('9876543210');
+  const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -35,6 +43,7 @@ export const UserAuthScreen: React.FC<Props> = ({ onContinueGuest }) => {
   const [emgName, setEmgName] = useState('');
   const [emgPhone, setEmgPhone] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Profile editing state
   const [editing, setEditing] = useState(false);
@@ -52,41 +61,63 @@ export const UserAuthScreen: React.FC<Props> = ({ onContinueGuest }) => {
     }
   }, [activeUser]);
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     setErrorMsg(null);
+    clearSessionRemovedNotice();
     if (!phone.trim() || !pin.trim()) {
       setErrorMsg(t.requiredField);
       return;
     }
-    const ok = loginUser(phone, pin);
-    if (!ok) {
-      setErrorMsg(t.userInvalidCreds);
-    } else {
-      setPin('');
+    setIsSubmitting(true);
+    try {
+      const res = await loginUser(phone, pin);
+      if (!res.ok) {
+        if (res.error === 'cloud_error' && res.message) {
+          setErrorMsg(`${t.userAuthCloudError} ${res.message}`);
+        } else {
+          setErrorMsg(t.userInvalidCreds);
+        }
+      } else {
+        setPin('');
+        onAuthSuccess?.();
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleSignup = () => {
+  const handleSignup = async () => {
     setErrorMsg(null);
+    clearSessionRemovedNotice();
     if (!fullName.trim() || !phone.trim() || !pin.trim()) {
       setErrorMsg(t.requiredField);
       return;
     }
-    const res = registerUser({
-      fullName,
-      phone,
-      email,
-      district,
-      emergencyContactName: emgName,
-      emergencyContactPhone: emgPhone,
-      pin,
-    });
-    if (!res.ok) {
-      if (res.error === 'invalid_phone') setErrorMsg(t.userInvalidPhone);
-      else if (res.error === 'pin_short') setErrorMsg(t.userPinTooShort);
-      else if (res.error === 'phone_exists') setErrorMsg(t.userPhoneExists);
-    } else {
-      setPin('');
+    setIsSubmitting(true);
+    try {
+      const res = await registerUser({
+        fullName,
+        phone,
+        email,
+        district,
+        emergencyContactName: emgName,
+        emergencyContactPhone: emgPhone,
+        pin,
+      });
+      if (!res.ok) {
+        if (res.error === 'invalid_phone') setErrorMsg(t.userInvalidPhone);
+        else if (res.error === 'pin_short') setErrorMsg(t.userPinTooShort);
+        else if (res.error === 'phone_exists') setErrorMsg(t.userPhoneExists);
+        else if (res.error === 'email_confirm_required') setErrorMsg(t.userConfirmEmailHint);
+        else if (res.error === 'cloud_error') {
+          setErrorMsg(`${t.userAuthCloudError} ${res.message || ''}`);
+        }
+      } else {
+        setPin('');
+        onAuthSuccess?.();
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -133,7 +164,13 @@ export const UserAuthScreen: React.FC<Props> = ({ onContinueGuest }) => {
                 {t.userMemberSince}: {new Date(activeUser.createdAt).toLocaleDateString()}
               </Text>
             </View>
-            <Pressable onPress={logoutUser} style={styles.logoutBtn}>
+            <Pressable
+              onPress={() => {
+                logoutUser();
+                onSignedOut?.();
+              }}
+              style={styles.logoutBtn}
+            >
               <Ionicons name="log-out-outline" size={16} color={colors.crimsonDark} />
               <Text style={styles.logoutText}>{t.logoutBtn}</Text>
             </Pressable>
@@ -317,6 +354,13 @@ export const UserAuthScreen: React.FC<Props> = ({ onContinueGuest }) => {
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
       {/* Safety notice: login is strictly optional */}
+      {sessionRemovedNotice ? (
+        <View style={styles.deletedBanner}>
+          <Ionicons name="alert-circle" size={20} color={colors.crimsonDark} />
+          <Text style={styles.deletedBannerText}>{t.userSessionDeletedMsg}</Text>
+        </View>
+      ) : null}
+
       <View style={styles.guestNotice}>
         <Ionicons name="shield-checkmark" size={20} color={colors.tealDark} />
         <Text style={styles.guestNoticeText}>{t.userGuestNotice}</Text>
@@ -372,15 +416,18 @@ export const UserAuthScreen: React.FC<Props> = ({ onContinueGuest }) => {
           </>
         ) : null}
 
-        <Text style={styles.inputLbl}>{t.userPhoneLabel} *</Text>
+        <Text style={styles.inputLbl}>
+          {mode === 'login' ? t.userLoginIdLabel : t.userPhoneLabel} *
+        </Text>
         <TextInput
           value={phone}
           onChangeText={(v) => {
             setPhone(v);
             setErrorMsg(null);
           }}
-          keyboardType="phone-pad"
-          placeholder="10-digit mobile number"
+          keyboardType={mode === 'login' ? 'email-address' : 'phone-pad'}
+          autoCapitalize="none"
+          placeholder={mode === 'login' ? t.userLoginIdPlaceholder : '10-digit mobile number'}
           placeholderTextColor={colors.textMuted}
           style={styles.input}
         />
@@ -451,9 +498,14 @@ export const UserAuthScreen: React.FC<Props> = ({ onContinueGuest }) => {
 
         <Pressable
           onPress={mode === 'login' ? handleLogin : handleSignup}
-          style={styles.primaryBtn}
+          disabled={isSubmitting}
+          style={[styles.primaryBtn, isSubmitting && { opacity: 0.7 }]}
         >
-          <Ionicons name={mode === 'login' ? 'log-in' : 'checkmark-circle'} size={18} color={colors.white} />
+          {isSubmitting ? (
+            <ActivityIndicator size="small" color={colors.white} />
+          ) : (
+            <Ionicons name={mode === 'login' ? 'log-in' : 'checkmark-circle'} size={18} color={colors.white} />
+          )}
           <Text style={styles.btnText}>{mode === 'login' ? t.userSignIn : t.userSignUp}</Text>
         </Pressable>
 
@@ -483,6 +535,22 @@ const styles = StyleSheet.create({
     borderColor: '#5EEAD4',
     borderRadius: radius.md,
     padding: spacing.md,
+  },
+  deletedBanner: {
+    flexDirection: 'row',
+    gap: 10,
+    backgroundColor: colors.crimsonSoft,
+    borderWidth: 1,
+    borderColor: colors.crimsonBorder,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  deletedBannerText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.crimsonDark,
+    lineHeight: 18,
   },
   guestNoticeText: { flex: 1, fontSize: 12.5, fontWeight: '700', color: colors.tealDark, lineHeight: 18 },
   tabRow: {

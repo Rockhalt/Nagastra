@@ -1,9 +1,12 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteName } from '../types';
 import { colors } from '../theme/colors';
 import { useI18n } from '../i18n';
+
+export const BOTTOM_NAV_BASE_HEIGHT = 60;
 
 interface Props {
   activeRoute: RouteName;
@@ -12,6 +15,8 @@ interface Props {
 
 export const BottomNav: React.FC<Props> = ({ activeRoute, onNavigate }) => {
   const { t } = useI18n();
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom, 10);
 
   const tabs: { route: RouteName; label: string; icon: keyof typeof Ionicons.glyphMap; match: RouteName[] }[] = [
     { route: 'home', label: t.navHome, icon: 'home', match: ['home', 'user_auth', 'staff_portal', 'admin_portal'] },
@@ -22,7 +27,7 @@ export const BottomNav: React.FC<Props> = ({ activeRoute, onNavigate }) => {
   ];
 
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, { paddingBottom: bottomPad }]}>
       {tabs.map((tab) => {
         const active = tab.match.includes(activeRoute);
         return (
@@ -55,7 +60,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
     paddingTop: 8,
-    paddingBottom: 10,
     paddingHorizontal: 4,
   },
   tab: {
@@ -63,7 +67,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    minHeight: 44,
+    minHeight: 52,
   },
   label: {
     fontSize: 10.5,

@@ -1,9 +1,11 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius, shadow } from '../theme/colors';
 import { useI18n } from '../i18n';
 import { useStore } from '../services/store';
+import { BOTTOM_NAV_BASE_HEIGHT } from './BottomNav';
 
 export const formatTimer = (totalSec: number): string => {
   const h = Math.floor(totalSec / 3600);
@@ -17,12 +19,22 @@ export const formatTimer = (totalSec: number): string => {
  * Persistent Quick-Access SOS button visible on EVERY screen (Requirement #5).
  * When the emergency bite timer is running, it also displays the live elapsed time.
  */
-export const SOSButton: React.FC = () => {
+interface SOSProps {
+  /** Set false on screens without BottomNav (e.g. first-launch login screen inside SafeAreaView). */
+  hasBottomNav?: boolean;
+}
+
+export const SOSButton: React.FC<SOSProps> = ({ hasBottomNav = true }) => {
   const { t } = useI18n();
+  const insets = useSafeAreaInsets();
   const { openEmergencyModal, biteTimerStart, elapsedSeconds } = useStore();
 
+  const bottomOffset = hasBottomNav
+    ? BOTTOM_NAV_BASE_HEIGHT + Math.max(insets.bottom, 10) + 14
+    : 20;
+
   return (
-    <View style={styles.anchor} pointerEvents="box-none">
+    <View style={[styles.anchor, { bottom: bottomOffset }]} pointerEvents="box-none">
       <Pressable
         onPress={openEmergencyModal}
         accessibilityRole="button"
@@ -43,7 +55,6 @@ const styles = StyleSheet.create({
   anchor: {
     position: 'absolute',
     right: 16,
-    bottom: 76,
     zIndex: 40,
   },
   fab: {

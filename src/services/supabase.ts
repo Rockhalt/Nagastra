@@ -11,6 +11,14 @@ export const isSupabaseConfigured = Boolean(
     !SUPABASE_ANON_KEY.includes('your-anon-public-key')
 );
 
+const fetchWithTimeout: typeof fetch = (input, init) => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  return fetch(input, { ...init, signal: init?.signal ?? controller.signal }).finally(() =>
+    clearTimeout(timeoutId)
+  );
+};
+
 let client: SupabaseClient | null = null;
 
 export const getSupabase = (): SupabaseClient | null => {
@@ -22,6 +30,9 @@ export const getSupabase = (): SupabaseClient | null => {
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
+      },
+      global: {
+        fetch: fetchWithTimeout,
       },
     });
   }

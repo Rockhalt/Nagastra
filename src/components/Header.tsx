@@ -22,7 +22,23 @@ const LANG_OPTIONS: { code: Language; label: string }[] = [
 
 export const Header: React.FC<Props> = ({ title, subtitle, showBack, onBack, onOpenAccount }) => {
   const { lang, setLang, t } = useI18n();
-  const { supabaseEnabled, activeUser } = useStore();
+  const { supabaseEnabled, activeUser, isOnline, isSyncing, pendingSyncCount, syncNow } = useStore();
+
+  const statusIcon: keyof typeof Ionicons.glyphMap = isSyncing
+    ? 'sync'
+    : isOnline
+    ? supabaseEnabled
+      ? 'cloud-done'
+      : 'wifi'
+    : 'cloud-offline';
+  const statusColor = isSyncing ? '#93C5FD' : isOnline ? '#A7F3D0' : '#FDE68A';
+  const statusLabel = isSyncing
+    ? t.netSyncing
+    : isOnline
+    ? supabaseEnabled
+      ? t.netOnlineLive
+      : t.netOnline
+    : t.netOffline;
 
   return (
     <View style={styles.container}>
@@ -70,16 +86,18 @@ export const Header: React.FC<Props> = ({ title, subtitle, showBack, onBack, onO
       </View>
 
       <View style={styles.statusRow}>
-        <View style={styles.offlineChip}>
-          <Ionicons
-            name={supabaseEnabled ? 'cloud-done' : 'cloud-offline'}
-            size={12}
-            color={supabaseEnabled ? '#A7F3D0' : '#FDE68A'}
-          />
-          <Text style={styles.offlineText}>
-            {supabaseEnabled ? 'Live Sync + Offline Cache' : t.offlineReady}
+        <Pressable
+          onPress={() => syncNow()}
+          style={({ pressed }) => [styles.offlineChip, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={t.netSyncNow}
+        >
+          <Ionicons name={statusIcon} size={12} color={statusColor} />
+          <Text style={styles.offlineText} numberOfLines={1}>
+            {statusLabel}
+            {pendingSyncCount > 0 ? ` • ${pendingSyncCount} ${t.netPending}` : ''}
           </Text>
-        </View>
+        </Pressable>
 
         {onOpenAccount ? (
           <Pressable

@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { RouteName } from './src/types';
 import { LanguageProvider, useI18n } from './src/i18n';
-import { StoreProvider } from './src/services/store';
+import { StoreProvider, useStore } from './src/services/store';
 import { colors } from './src/theme/colors';
 import { Header } from './src/components/Header';
 import { BottomNav } from './src/components/BottomNav';
@@ -24,9 +25,21 @@ import { AdminPortalScreen } from './src/screens/AdminPortalScreen';
 
 const NagastraShell: React.FC = () => {
   const { t } = useI18n();
+  const { isReady, activeUser, sessionRemovedNotice } = useStore();
+  const [enteredAsGuest, setEnteredAsGuest] = useState(false);
+
+  // Immediately bounce back to the Sign In screen if the user was deleted in Supabase
+  useEffect(() => {
+    if (sessionRemovedNotice) {
+      setEnteredAsGuest(false);
+      setRoute('home');
+    }
+  }, [sessionRemovedNotice]);
   const [route, setRoute] = useState<RouteName>('home');
   const [selectedHospitalId, setSelectedHospitalId] = useState<string>('hosp-sassoon');
   const [asvCategoryFilter, setAsvCategoryFilter] = useState<string | null>(null);
+
+  const showAuthGate = !activeUser && !enteredAsGuest;
 
   const openHospitalsForCategory = (categoryId: string | null) => {
     setAsvCategoryFilter(categoryId);
@@ -65,6 +78,9 @@ const NagastraShell: React.FC = () => {
   // Native Android hardware back button support
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (showAuthGate) {
+        return false;
+      }
       if (route !== 'home') {
         setRoute(header.backTo);
         return true;
@@ -72,7 +88,59 @@ const NagastraShell: React.FC = () => {
       return false;
     });
     return () => subscription.remove();
-  }, [route, header.backTo]);
+  }, [showAuthGate, route, header.backTo]);
+
+  // Brief splash while hydrating saved session offline (prevents login flicker)
+  if (!isReady) {
+    return (
+      <SafeAreaView style={styles.splashSafe} edges={['top', 'bottom', 'left', 'right']}>
+        <StatusBar style="light" />
+        <Ionicons name="shield-checkmark" size={56} color={colors.tealSoft} />
+        <Text style={styles.splashTitle}>{t.appName}</Text>
+        <ActivityIndicator size="small" color={colors.white} style={{ marginTop: 18 }} />
+      </SafeAreaView>
+    );
+  }
+
+  // First-launch Sign In / Create Account screen (SOS 112 stays accessible!)
+  if (showAuthGate) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
+        <StatusBar style="light" />
+        <View style={styles.frame}>
+          <Header
+            title={t.appName}
+            subtitle={t.tagline}
+            showBack={false}
+          />
+          <View style={styles.content}>
+            <UserAuthScreen
+              onContinueGuest={() => {
+                setEnteredAsGuest(true);
+                setRoute('home');
+              }}
+              onAuthSuccess={() => {
+                setEnteredAsGuest(false);
+                setRoute('home');
+              }}
+            />
+          </View>
+          <SOSButton hasBottomNav={false} />
+          <EmergencyModal
+            onGoToHospitals={() => {
+              setEnteredAsGuest(true);
+              setAsvCategoryFilter(null);
+              setRoute('hospitals');
+            }}
+            onGoToFirstAid={() => {
+              setEnteredAsGuest(true);
+              setRoute('first_aid');
+            }}
+          />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
@@ -116,7 +184,14 @@ const NagastraShell: React.FC = () => {
           ) : null}
           {route === 'sighting' ? <SightingScreen /> : null}
           {route === 'user_auth' ? (
-            <UserAuthScreen onContinueGuest={() => setRoute('home')} />
+            <UserAuthScreen
+              onContinueGuest={() => setRoute('home')}
+              onAuthSuccess={() => setRoute('home')}
+              onSignedOut={() => {
+                setEnteredAsGuest(false);
+                setRoute('home');
+              }}
+            />
           ) : null}
           {route === 'staff_portal' ? <StaffPortalScreen /> : null}
           {route === 'admin_portal' ? <AdminPortalScreen /> : null}
@@ -155,6 +230,19 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.navy,
+  },
+  splashSafe: {
+    flex: 1,
+    backgroundColor: colors.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  splashTitle: {
+    color: colors.white,
+    fontSize: 26,
+    fontWeight: '900',
+    letterSpacing: 1,
+    marginTop: 12,
   },
   frame: {
     flex: 1,
