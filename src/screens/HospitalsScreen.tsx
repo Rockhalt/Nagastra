@@ -20,6 +20,44 @@ interface Props {
   onExitBiteMode?: () => void;
 }
 
+/**
+ * Normalize Indian place names for forgiving search:
+ * - Lowercases, strips punctuation & spaces
+ * - Collapses double letters (e.g. "Nallasopara" / "Nalla Sopara" -> "nalasopara")
+ * - Maps common alternate city/station names
+ */
+const SEARCH_ALIASES: Record<string, string> = {
+  bombay: 'mumbai',
+  aurangabad: 'sambhajinagar',
+  chhatrapatisambhajinagar: 'sambhajinagar',
+  chatrapatisambhajinagar: 'sambhajinagar',
+  ahmednagar: 'ahilyanagar',
+  ahmadnagar: 'ahilyanagar',
+  osmanabad: 'dharashiv',
+  dahanuroad: 'dahanu',
+  cst: 'csmt',
+  vt: 'csmt',
+  borivli: 'borivali',
+  kandivli: 'kandivali',
+  bhayander: 'bhayandar',
+};
+
+const normalizeSearch = (raw: string): string => {
+  let cleaned = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0900-\u097f]/g, '')
+    .replace(/([a-z])\1+/g, '$1');
+  if (SEARCH_ALIASES[cleaned]) {
+    return SEARCH_ALIASES[cleaned].replace(/([a-z])\1+/g, '$1');
+  }
+  for (const [alias, target] of Object.entries(SEARCH_ALIASES)) {
+    if (alias.length >= 5 && cleaned.includes(alias)) {
+      cleaned = cleaned.replace(alias, target.replace(/([a-z])\1+/g, '$1'));
+    }
+  }
+  return cleaned;
+};
+
 export const HospitalsScreen: React.FC<Props> = ({
   onSelectHospital,
   initialCategoryFilter = null,
@@ -65,7 +103,9 @@ export const HospitalsScreen: React.FC<Props> = ({
     : null;
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const rawQ = query.trim().toLowerCase();
+    const qNorm = normalizeSearch(rawQ);
+    const qCompact = rawQ.replace(/[^a-z0-9\u0900-\u097f]/g, '');
     return hospitals
       .filter((h) => {
         if (!includeClinics && h.facilityType === 'clinic') return false;
@@ -77,9 +117,14 @@ export const HospitalsScreen: React.FC<Props> = ({
           const entry = h.categoryStock.find((c) => c.categoryId === initialCategoryFilter);
           if (!entry || entry.status !== 'available') return false;
         }
-        if (q) {
-          const hay = `${h.name} ${h.district} ${h.taluka} ${h.address}`.toLowerCase();
-          if (!hay.includes(q)) return false;
+        if (rawQ) {
+          const hayRaw = `${h.name} ${h.district} ${h.taluka} ${h.address}`.toLowerCase();
+          if (hayRaw.includes(rawQ)) return true;
+          const hayNorm = hayRaw.replace(/[^a-z0-9\u0900-\u097f]/g, '').replace(/([a-z])\1+/g, '$1');
+          const hayCompact = hayRaw.replace(/[^a-z0-9\u0900-\u097f]/g, '');
+          if (qCompact && hayCompact.includes(qCompact)) return true;
+          if (qNorm && hayNorm.includes(qNorm)) return true;
+          return false;
         }
         return true;
       })

@@ -192,6 +192,41 @@ interface StoreContextValue {
   logoutAdmin: () => void;
 }
 
+const normalizeHospitalKey = (h: Hospital): string => {
+  const nameKey = h.name
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0900-\u097f]/g, '')
+    .replace(/(.)\1+/g, '$1');
+  return `${nameKey}_${h.latitude.toFixed(2)}_${h.longitude.toFixed(2)}`;
+};
+
+/**
+ * Merge live remote (or cached) hospitals with bundled INITIAL_HOSPITALS so:
+ *  - Remote Supabase rows ALWAYS win for live ASV stock updates & UUIDs
+ *  - Newly bundled offline hospitals (e.g., 900 Dahanu–Churchgate entries) are
+ *    NEVER wiped out just because Supabase still holds an older/smaller seed.
+ */
+const mergeWithSeedHospitals = (primary: Hospital[], seed: Hospital[]): Hospital[] => {
+  const seenIds = new Set<string>();
+  const seenKeys = new Set<string>();
+  const merged: Hospital[] = [];
+
+  for (const h of primary) {
+    seenIds.add(h.id);
+    seenKeys.add(normalizeHospitalKey(h));
+    merged.push(h);
+  }
+  for (const h of seed) {
+    const key = normalizeHospitalKey(h);
+    if (!seenIds.has(h.id) && !seenKeys.has(key)) {
+      seenIds.add(h.id);
+      seenKeys.add(key);
+      merged.push(h);
+    }
+  }
+  return merged;
+};
+
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -255,13 +290,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       if (cached) {
-        // Merge any newly added seed hospitals/staff/rescuers (e.g., Mumbai additions)
-        // without overwriting the user's saved updates or local records.
-        const existingHospIds = new Set(cached.hospitals.map((h) => h.id));
-        const mergedHospitals = [
-          ...cached.hospitals,
-          ...INITIAL_HOSPITALS.filter((h) => !existingHospIds.has(h.id)),
-        ];
+        // Merge any newly added seed hospitals/staff/rescuers (e.g., Dahanu–Churchgate expansion)
+        // while keeping live Supabase UUIDs & saved updates winning over seed entries.
+        const mergedHospitals = mergeWithSeedHospitals(cached.hospitals, INITIAL_HOSPITALS);
         const existingStaffIds = new Set(cached.hospitalStaff.map((s) => s.id));
         const mergedStaff = [
           ...cached.hospitalStaff,
@@ -446,7 +477,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const remote = await pullRemoteState();
         if (remote) {
           if (remote.hospitals && remote.hospitals.length > 0) {
-            const { updated } = applyOverdueRule(remote.hospitals);
+            const merged = mergeWithSeedHospitals(remote.hospitals, INITIAL_HOSPITALS);
+            const { updated } = applyOverdueRule(merged);
             setHospitals(updated);
           }
           if (remote.rescuers && remote.rescuers.length > 0) {

@@ -291,7 +291,7 @@ export const pullRemoteState = async (): Promise<RemoteStatePayload | null> => {
 
   try {
     const [hospRes, stockRes, resRes, sightRes] = await Promise.all([
-      sb.from('hospitals').select('*').order('name', { ascending: true }),
+      sb.from('hospitals').select('*').order('name', { ascending: true }).limit(2000),
       sb.from('hospital_asv_stock').select('*'),
       sb.from('rescuers').select('*').eq('is_verified', true),
       sb.from('snake_sightings').select('*').order('sighted_at', { ascending: false }).limit(50),
