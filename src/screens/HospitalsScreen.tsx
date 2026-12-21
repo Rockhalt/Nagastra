@@ -58,7 +58,7 @@ const normalizeSearch = (raw: string): string => {
   return cleaned;
 };
 
-export const HospitalsScreen: React.FC<Props> = ({
+export const HospitalsScreen: React.FC<Props> = React.memo(({
   onSelectHospital,
   initialCategoryFilter = null,
   onClearCategoryFilter,
@@ -102,38 +102,59 @@ export const HospitalsScreen: React.FC<Props> = ({
     ? asvCategories.find((c) => c.id === initialCategoryFilter)
     : null;
 
+  // Precompute normalized search strings ONCE when hospitals change
+  const searchIndex = useMemo(
+    () =>
+      hospitals.map((h) => {
+        const hayRaw = `${h.name} ${h.district} ${h.taluka} ${h.address}`.toLowerCase();
+        const hayCompact = hayRaw.replace(/[^a-z0-9\u0900-\u097f]/g, '');
+        const hayNorm = hayCompact.replace(/([a-z])\1+/g, '$1');
+        return { hospital: h, hayRaw, hayCompact, hayNorm };
+      }),
+    [hospitals]
+  );
+
+  // Compute GPS distances & sort ONCE when location or hospital list changes
+  const sortedByDistance = useMemo(
+    () =>
+      searchIndex
+        .map((entry) => ({
+          ...entry,
+          distance: haversineKm(
+            coords.latitude,
+            coords.longitude,
+            entry.hospital.latitude,
+            entry.hospital.longitude
+          ),
+        }))
+        .sort((a, b) => a.distance - b.distance),
+    [searchIndex, coords.latitude, coords.longitude]
+  );
+
+  // Fast boolean scan on every keystroke or chip tap (no regex, no haversine, no sort)
   const filtered = useMemo(() => {
     const rawQ = query.trim().toLowerCase();
-    const qNorm = normalizeSearch(rawQ);
-    const qCompact = rawQ.replace(/[^a-z0-9\u0900-\u097f]/g, '');
-    return hospitals
-      .filter((h) => {
-        if (!includeClinics && h.facilityType === 'clinic') return false;
-        if (snakebiteOnly && !h.treatsSnakebite) return false;
-        if (asvOnly && h.asvStatus !== 'available') return false;
-        if (icuOnly && !h.hasIcuVentilator) return false;
-        if (district !== 'ALL' && h.district !== district) return false;
-        if (initialCategoryFilter) {
-          const entry = h.categoryStock.find((c) => c.categoryId === initialCategoryFilter);
-          if (!entry || entry.status !== 'available') return false;
-        }
-        if (rawQ) {
-          const hayRaw = `${h.name} ${h.district} ${h.taluka} ${h.address}`.toLowerCase();
-          if (hayRaw.includes(rawQ)) return true;
-          const hayNorm = hayRaw.replace(/[^a-z0-9\u0900-\u097f]/g, '').replace(/([a-z])\1+/g, '$1');
-          const hayCompact = hayRaw.replace(/[^a-z0-9\u0900-\u097f]/g, '');
-          if (qCompact && hayCompact.includes(qCompact)) return true;
-          if (qNorm && hayNorm.includes(qNorm)) return true;
-          return false;
-        }
-        return true;
-      })
-      .map((h) => ({
-        hospital: h,
-        distance: haversineKm(coords.latitude, coords.longitude, h.latitude, h.longitude),
-      }))
-      .sort((a, b) => a.distance - b.distance);
-  }, [hospitals, query, district, snakebiteOnly, asvOnly, icuOnly, includeClinics, initialCategoryFilter, coords]);
+    const qNorm = rawQ ? normalizeSearch(rawQ) : '';
+    const qCompact = rawQ ? rawQ.replace(/[^a-z0-9\u0900-\u097f]/g, '') : '';
+    return sortedByDistance.filter(({ hospital: h, hayRaw, hayCompact, hayNorm }) => {
+      if (!includeClinics && h.facilityType === 'clinic') return false;
+      if (snakebiteOnly && !h.treatsSnakebite) return false;
+      if (asvOnly && h.asvStatus !== 'available') return false;
+      if (icuOnly && !h.hasIcuVentilator) return false;
+      if (district !== 'ALL' && h.district !== district) return false;
+      if (initialCategoryFilter) {
+        const entry = h.categoryStock.find((c) => c.categoryId === initialCategoryFilter);
+        if (!entry || entry.status !== 'available') return false;
+      }
+      if (rawQ) {
+        if (hayRaw.includes(rawQ)) return true;
+        if (qCompact && hayCompact.includes(qCompact)) return true;
+        if (qNorm && hayNorm.includes(qNorm)) return true;
+        return false;
+      }
+      return true;
+    });
+  }, [sortedByDistance, query, district, snakebiteOnly, asvOnly, icuOnly, includeClinics, initialCategoryFilter]);
 
   const sourceLabel = useCallback(
     (src: string) => {
@@ -225,21 +246,21 @@ export const HospitalsScreen: React.FC<Props> = ({
           <View style={styles.actionRow}>
             <Pressable
               onPress={() => callPhoneNumber(h.emergencyPhone || h.phone)}
-              style={[styles.actionBtn, { backgroundColor: colors.navy }]}
+              style={({ pressed }) => [styles.actionBtn, { backgroundColor: colors.navy }, pressed && { opacity: 0.72 }]}
             >
               <Ionicons name="call" size={16} color={colors.white} />
               <Text style={styles.actionText}>{t.callHospital}</Text>
             </Pressable>
             <Pressable
               onPress={() => openMapNavigation(h.latitude, h.longitude, h.name)}
-              style={[styles.actionBtn, { backgroundColor: colors.tealDark }]}
+              style={({ pressed }) => [styles.actionBtn, { backgroundColor: colors.tealDark }, pressed && { opacity: 0.72 }]}
             >
               <Ionicons name="navigate" size={16} color={colors.white} />
               <Text style={styles.actionText}>{t.navigate}</Text>
             </Pressable>
             <Pressable
               onPress={() => onSelectHospital(h.id)}
-              style={[styles.detailBtn]}
+              style={({ pressed }) => [styles.detailBtn, pressed && { opacity: 0.72 }]}
               accessibilityLabel={t.hospitalDetailsTitle}
             >
               <Ionicons name="chevron-forward" size={18} color={colors.navy} />
@@ -437,7 +458,7 @@ export const HospitalsScreen: React.FC<Props> = ({
       }
     />
   );
-};
+});
 
 const styles = StyleSheet.create({
   scroll: {

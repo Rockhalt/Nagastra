@@ -13,7 +13,7 @@ interface Props {
   onNavigate: (route: RouteName) => void;
 }
 
-export const BottomNav: React.FC<Props> = ({ activeRoute, onNavigate }) => {
+export const BottomNav: React.FC<Props> = React.memo(({ activeRoute, onNavigate }) => {
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 10);
@@ -34,7 +34,8 @@ export const BottomNav: React.FC<Props> = ({ activeRoute, onNavigate }) => {
           <Pressable
             key={tab.route}
             onPress={() => onNavigate(tab.route)}
-            style={styles.tab}
+            style={({ pressed }) => [styles.tab, pressed && styles.tabPressed]}
+            android_ripple={{ color: '#E2E8F0', borderless: true }}
             accessibilityRole="button"
             accessibilityLabel={tab.label}
           >
@@ -51,7 +52,7 @@ export const BottomNav: React.FC<Props> = ({ activeRoute, onNavigate }) => {
       })}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   bar: {
@@ -68,6 +69,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
     minHeight: 52,
+  },
+  tabPressed: {
+    opacity: 0.65,
+    transform: [{ scale: 0.94 }],
   },
   label: {
     fontSize: 10.5,

@@ -45,26 +45,54 @@ const NagastraShell: React.FC = () => {
     }
   }, [sessionRemovedNotice]);
   const [route, setRoute] = useState<RouteName>('home');
+  const [visitedTabs, setVisitedTabs] = useState<Record<string, boolean>>({ home: true });
   const [selectedHospitalId, setSelectedHospitalId] = useState<string>('hosp-sassoon');
   const [asvCategoryFilter, setAsvCategoryFilter] = useState<string | null>(null);
 
+  const navigate = useCallback((next: RouteName) => {
+    if (
+      next === 'home' ||
+      next === 'hospitals' ||
+      next === 'first_aid' ||
+      next === 'snakes' ||
+      next === 'rescue'
+    ) {
+      setVisitedTabs((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
+    }
+    setRoute(next);
+  }, []);
+
   const showAuthGate = !activeUser && !enteredAsGuest;
 
-  const openHospitalsForCategory = (categoryId: string | null) => {
-    setBiteMode(false);
-    setAsvCategoryFilter(categoryId);
-    setRoute('hospitals');
-  };
+  const openHospitalsForCategory = useCallback(
+    (categoryId: string | null) => {
+      setBiteMode(false);
+      setAsvCategoryFilter(categoryId);
+      navigate('hospitals');
+    },
+    [navigate]
+  );
 
-  const handleBiteMe = () => {
+  const handleBiteMe = useCallback(() => {
     setEnteredAsGuest(true);
     setAsvCategoryFilter(null);
     setBiteMode(true);
     if (!biteTimerStart) startBiteTimer();
     logEmergencyEvent(false, null, 'Tapped "Bite Me" button — opened nearby hospitals.');
     refreshLocation().catch(() => {});
-    setRoute('hospitals');
-  };
+    navigate('hospitals');
+  }, [biteTimerStart, startBiteTimer, logEmergencyEvent, refreshLocation, navigate]);
+
+  const handleSelectHospital = useCallback((id: string) => {
+    setSelectedHospitalId(id);
+    setRoute('hospital_detail');
+  }, []);
+
+  const handleExitBiteMode = useCallback(() => setBiteMode(false), []);
+  const handleClearCategoryFilter = useCallback(() => setAsvCategoryFilter(null), []);
+  const handleOpenAccount = useCallback(() => setRoute('user_auth'), []);
+  const handleOpenIdentify = useCallback(() => setRoute('snake_identify'), []);
+  const handleOpenSighting = useCallback(() => setRoute('sighting'), []);
 
   const getHeaderMeta = useCallback((): { title: string; subtitle?: string; showBack: boolean; backTo: RouteName } => {
     switch (route) {
@@ -170,50 +198,59 @@ const NagastraShell: React.FC = () => {
           title={header.title}
           subtitle={header.subtitle}
           showBack={header.showBack}
-          onBack={() => setRoute(header.backTo)}
-          onOpenAccount={() => setRoute('user_auth')}
+          onBack={() => navigate(header.backTo)}
+          onOpenAccount={handleOpenAccount}
         />
 
         <View style={styles.content}>
-          {route === 'home' ? (
-            <HomeScreen onNavigate={(r) => setRoute(r)} onBiteMe={handleBiteMe} />
+          {/* Keep primary tabs warm after first visit so tab switches are instant (<5ms) */}
+          <View style={[styles.tabPane, route !== 'home' && styles.tabPaneHidden]}>
+            <HomeScreen onNavigate={navigate} onBiteMe={handleBiteMe} />
+          </View>
+          {visitedTabs.hospitals ? (
+            <View style={[styles.tabPane, route !== 'hospitals' && styles.tabPaneHidden]}>
+              <HospitalsScreen
+                biteMode={biteMode}
+                onExitBiteMode={handleExitBiteMode}
+                initialCategoryFilter={asvCategoryFilter}
+                onClearCategoryFilter={handleClearCategoryFilter}
+                onSelectHospital={handleSelectHospital}
+              />
+            </View>
           ) : null}
-          {route === 'hospitals' ? (
-            <HospitalsScreen
-              biteMode={biteMode}
-              onExitBiteMode={() => setBiteMode(false)}
-              initialCategoryFilter={asvCategoryFilter}
-              onClearCategoryFilter={() => setAsvCategoryFilter(null)}
-              onSelectHospital={(id) => {
-                setSelectedHospitalId(id);
-                setRoute('hospital_detail');
-              }}
-            />
+          {visitedTabs.first_aid ? (
+            <View style={[styles.tabPane, route !== 'first_aid' && styles.tabPaneHidden]}>
+              <FirstAidScreen />
+            </View>
           ) : null}
+          {visitedTabs.snakes ? (
+            <View style={[styles.tabPane, route !== 'snakes' && styles.tabPaneHidden]}>
+              <SnakesScreen
+                onOpenIdentify={handleOpenIdentify}
+                onFindHospitalsForCategory={openHospitalsForCategory}
+              />
+            </View>
+          ) : null}
+          {visitedTabs.rescue ? (
+            <View style={[styles.tabPane, route !== 'rescue' && styles.tabPaneHidden]}>
+              <RescueScreen onOpenSighting={handleOpenSighting} />
+            </View>
+          ) : null}
+
           {route === 'hospital_detail' ? (
             <HospitalDetailScreen hospitalId={selectedHospitalId} />
-          ) : null}
-          {route === 'first_aid' ? <FirstAidScreen /> : null}
-          {route === 'snakes' ? (
-            <SnakesScreen
-              onOpenIdentify={() => setRoute('snake_identify')}
-              onFindHospitalsForCategory={openHospitalsForCategory}
-            />
           ) : null}
           {route === 'snake_identify' ? (
             <SnakeIdentifyScreen onFindHospitalsForCategory={openHospitalsForCategory} />
           ) : null}
-          {route === 'rescue' ? (
-            <RescueScreen onOpenSighting={() => setRoute('sighting')} />
-          ) : null}
           {route === 'sighting' ? <SightingScreen /> : null}
           {route === 'user_auth' ? (
             <UserAuthScreen
-              onContinueGuest={() => setRoute('home')}
-              onAuthSuccess={() => setRoute('home')}
+              onContinueGuest={() => navigate('home')}
+              onAuthSuccess={() => navigate('home')}
               onSignedOut={() => {
                 setEnteredAsGuest(false);
-                setRoute('home');
+                navigate('home');
               }}
             />
           ) : null}
@@ -224,14 +261,14 @@ const NagastraShell: React.FC = () => {
         {/* Persistent Quick-Access SOS button visible on EVERY screen */}
         <SOSButton />
 
-        <BottomNav activeRoute={route} onNavigate={(r) => setRoute(r)} />
+        <BottomNav activeRoute={route} onNavigate={navigate} />
 
         <EmergencyModal
           onGoToHospitals={() => {
             setAsvCategoryFilter(null);
-            setRoute('hospitals');
+            navigate('hospitals');
           }}
-          onGoToFirstAid={() => setRoute('first_aid')}
+          onGoToFirstAid={() => navigate('first_aid')}
         />
       </View>
     </SafeAreaView>
@@ -275,5 +312,11 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+  },
+  tabPane: {
+    flex: 1,
+  },
+  tabPaneHidden: {
+    display: 'none',
   },
 });

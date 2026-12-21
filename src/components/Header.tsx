@@ -20,7 +20,7 @@ const LANG_OPTIONS: { code: Language; label: string }[] = [
   { code: 'hi', label: 'हिं' },
 ];
 
-export const Header: React.FC<Props> = ({ title, subtitle, showBack, onBack, onOpenAccount }) => {
+export const Header: React.FC<Props> = React.memo(({ title, subtitle, showBack, onBack, onOpenAccount }) => {
   const { lang, setLang, t } = useI18n();
   const { supabaseEnabled, activeUser, isOnline, isSyncing, pendingSyncCount, syncNow } = useStore();
 
@@ -121,7 +121,7 @@ export const Header: React.FC<Props> = ({ title, subtitle, showBack, onBack, onO
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {
