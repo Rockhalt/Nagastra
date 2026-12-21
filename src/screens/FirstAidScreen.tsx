@@ -1,17 +1,43 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { DO_NOT_ITEMS, FIRST_AID_STEPS, RED_FLAG_SIGNS } from '../data/firstAid';
+import { DO_NOT_ITEMS, FIRST_AID_STEPS, RED_FLAG_ENTRIES } from '../data/firstAid';
+import { BiteSite } from '../types';
 import { colors, radius, spacing } from '../theme/colors';
 import { useI18n } from '../i18n';
 import { useStore } from '../services/store';
 import { callPhoneNumber } from '../services/geo';
+import { BITE_SITE_LABELS } from '../services/share';
+import { speakSequence, speakSingle, stopSpeaking } from '../services/voice';
 import { Card } from '../components/Card';
+import { DoctorSummaryCard } from '../components/DoctorSummaryCard';
 import { formatTimer } from '../components/SOSButton';
 
+const BITE_SITES: BiteSite[] = ['foot_ankle', 'lower_leg', 'hand_finger', 'arm', 'other'];
+
 export const FirstAidScreen: React.FC = () => {
-  const { t, loc } = useI18n();
-  const { biteTimerStart, elapsedSeconds, startBiteTimer, stopBiteTimer, logEmergencyEvent } = useStore();
+  const { t, lang, loc } = useI18n();
+  const {
+    biteTimerStart,
+    elapsedSeconds,
+    startBiteTimer,
+    stopBiteTimer,
+    biteLog,
+    setBiteSite,
+    toggleBiteSymptom,
+    setBiteNotes,
+    logEmergencyEvent,
+  } = useStore();
+
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [isPlayingFull, setIsPlayingFull] = useState(false);
+
+  // Cleanly stop offline audio when leaving screen or switching language
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, [lang]);
 
   const reminder =
     elapsedSeconds >= 3600
@@ -21,6 +47,52 @@ export const FirstAidScreen: React.FC = () => {
       : elapsedSeconds >= 900
       ? t.reminder15
       : t.biteTimerHint;
+
+  const handleToggleFullGuide = () => {
+    if (isPlayingFull || speakingId) {
+      stopSpeaking();
+      setIsPlayingFull(false);
+      setSpeakingId(null);
+      return;
+    }
+
+    const queue = [
+      ...DO_NOT_ITEMS.slice(0, 3).map((item) => ({
+        id: item.id,
+        text: `${loc(item.title)}. ${loc(item.reason)}`,
+      })),
+      ...FIRST_AID_STEPS.map((step) => ({
+        id: step.id,
+        text: `${step.stepNumber}. ${loc(step.title)}. ${loc(step.body)}`,
+      })),
+    ];
+    setIsPlayingFull(true);
+    speakSequence(
+      queue,
+      lang,
+      (id) => setSpeakingId(id),
+      () => {
+        setIsPlayingFull(false);
+        setSpeakingId(null);
+      }
+    );
+  };
+
+  const handleSpeakItem = (id: string, text: string) => {
+    if (speakingId === id && !isPlayingFull) {
+      stopSpeaking();
+      setSpeakingId(null);
+      return;
+    }
+    setIsPlayingFull(false);
+    setSpeakingId(id);
+    speakSingle(
+      text,
+      lang,
+      () => setSpeakingId(null),
+      () => setSpeakingId(null)
+    );
+  };
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
@@ -42,6 +114,37 @@ export const FirstAidScreen: React.FC = () => {
           <Text style={styles.callChipText}>112</Text>
         </Pressable>
       </View>
+
+      {/* Offline Voice Guide Bar (EN / MR / HI) */}
+      <Pressable
+        onPress={handleToggleFullGuide}
+        style={({ pressed }) => [
+          styles.voiceBar,
+          (isPlayingFull || speakingId) ? styles.voiceBarActive : null,
+          pressed && { opacity: 0.9 },
+        ]}
+      >
+        <View style={styles.voiceIconWrap}>
+          <Ionicons
+            name={isPlayingFull || speakingId ? 'stop' : 'volume-high'}
+            size={20}
+            color={colors.white}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.voiceTitle}>
+            {isPlayingFull || speakingId ? t.voiceStop : t.voiceListenFull}
+          </Text>
+          <Text style={styles.voiceSub}>
+            {isPlayingFull || speakingId ? t.voiceSpeaking : t.voiceTapToHear}
+          </Text>
+        </View>
+        <Ionicons
+          name={isPlayingFull || speakingId ? 'pause-circle' : 'play-circle'}
+          size={28}
+          color={colors.white}
+        />
+      </Pressable>
 
       {/* Live Bite Timer Card */}
       <Card style={styles.timerCard}>
@@ -75,15 +178,33 @@ export const FirstAidScreen: React.FC = () => {
         <Text style={styles.dontBannerText}>{t.dontBanner}</Text>
       </View>
       <View style={{ gap: 8 }}>
-        {DO_NOT_ITEMS.map((item) => (
-          <View key={item.id} style={styles.dontCard}>
-            <Ionicons name="ban" size={20} color={colors.crimsonDark} style={{ marginTop: 2 }} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.dontItemTitle}>{loc(item.title)}</Text>
-              <Text style={styles.dontItemReason}>{loc(item.reason)}</Text>
+        {DO_NOT_ITEMS.map((item) => {
+          const isSpeaking = speakingId === item.id;
+          return (
+            <View
+              key={item.id}
+              style={[styles.dontCard, isSpeaking && styles.speakingOutline]}
+            >
+              <Ionicons name="ban" size={20} color={colors.crimsonDark} style={{ marginTop: 2 }} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dontItemTitle}>{loc(item.title)}</Text>
+                <Text style={styles.dontItemReason}>{loc(item.reason)}</Text>
+              </View>
+              <Pressable
+                onPress={() => handleSpeakItem(item.id, `${loc(item.title)}. ${loc(item.reason)}`)}
+                hitSlop={8}
+                style={[styles.speakerBtn, isSpeaking && styles.speakerBtnActive]}
+                accessibilityLabel={t.voiceListenFull}
+              >
+                <Ionicons
+                  name={isSpeaking ? 'stop' : 'volume-medium'}
+                  size={16}
+                  color={isSpeaking ? colors.white : colors.crimsonDark}
+                />
+              </Pressable>
             </View>
-          </View>
-        ))}
+          );
+        })}
       </View>
 
       {/* Step-by-step: What TO DO */}
@@ -92,50 +213,122 @@ export const FirstAidScreen: React.FC = () => {
         <Text style={[styles.sectionTitle, { color: colors.tealDark }]}>{t.doTitle}</Text>
       </View>
       <View style={{ gap: 10 }}>
-        {FIRST_AID_STEPS.map((step) => (
-          <Card key={step.id} style={styles.stepCard}>
-            <View style={styles.stepBadge}>
-              <Text style={styles.stepNumber}>{step.stepNumber}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.stepTitle}>{loc(step.title)}</Text>
-              <Text style={styles.stepBody}>{loc(step.body)}</Text>
-            </View>
-          </Card>
-        ))}
+        {FIRST_AID_STEPS.map((step) => {
+          const isSpeaking = speakingId === step.id;
+          return (
+            <Card
+              key={step.id}
+              style={[styles.stepCard, isSpeaking && styles.speakingOutlineTeal]}
+            >
+              <View style={styles.stepBadge}>
+                <Text style={styles.stepNumber}>{step.stepNumber}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.stepTitle}>{loc(step.title)}</Text>
+                <Text style={styles.stepBody}>{loc(step.body)}</Text>
+              </View>
+              <Pressable
+                onPress={() =>
+                  handleSpeakItem(
+                    step.id,
+                    `${step.stepNumber}. ${loc(step.title)}. ${loc(step.body)}`
+                  )
+                }
+                hitSlop={8}
+                style={[styles.speakerBtnTeal, isSpeaking && styles.speakerBtnActiveTeal]}
+                accessibilityLabel={t.voiceListenFull}
+              >
+                <Ionicons
+                  name={isSpeaking ? 'stop' : 'volume-medium'}
+                  size={16}
+                  color={isSpeaking ? colors.white : colors.tealDark}
+                />
+              </Pressable>
+            </Card>
+          );
+        })}
       </View>
 
-      {/* Red Flag Warning Signs */}
+      {/* Interactive Bite Site & Symptom Tracker */}
       <Card style={styles.redFlagCard}>
         <View style={styles.sectionHeader}>
-          <Ionicons name="alert-circle" size={18} color="#92400E" />
-          <Text style={[styles.sectionTitle, { color: '#92400E', fontSize: 14 }]}>
-            {t.redFlagTitle}
+          <Ionicons name="pulse" size={18} color="#92400E" />
+          <Text style={[styles.sectionTitle, { color: '#92400E', fontSize: 15 }]}>
+            {t.symptomTrackerTitle}
           </Text>
         </View>
-        <View style={{ gap: 8, marginTop: 8 }}>
-          {RED_FLAG_SIGNS.map((sign, idx) => (
-            <View key={idx} style={styles.flagRow}>
-              <View style={styles.flagDot} />
-              <Text style={styles.flagText}>{loc(sign)}</Text>
-            </View>
-          ))}
+        <Text style={styles.trackerHint}>{t.symptomTrackerHint}</Text>
+
+        <Text style={styles.subLbl}>{t.biteSiteLabel}</Text>
+        <View style={styles.siteRow}>
+          {BITE_SITES.map((site) => {
+            const active = biteLog.biteSite === site;
+            return (
+              <Pressable
+                key={site}
+                onPress={() => setBiteSite(site)}
+                style={[styles.siteChip, active && styles.siteChipActive]}
+              >
+                <Text style={[styles.siteChipText, active && { color: colors.white }]}>
+                  {loc(BITE_SITE_LABELS[site])}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
+
+        <View style={{ gap: 8, marginTop: 10 }}>
+          {RED_FLAG_ENTRIES.map((entry) => {
+            const checked = biteLog.symptoms.find((s) => s.id === entry.id);
+            return (
+              <Pressable
+                key={entry.id}
+                onPress={() => toggleBiteSymptom(entry.id)}
+                style={[styles.symCheckRow, checked && styles.symCheckRowActive]}
+              >
+                <Ionicons
+                  name={checked ? 'checkbox' : 'square-outline'}
+                  size={20}
+                  color={checked ? colors.crimsonDark : '#92400E'}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.flagText, checked && { fontWeight: '800', color: '#7F1D1D' }]}>
+                    {loc(entry.label)}
+                  </Text>
+                  {checked ? (
+                    <Text style={styles.symTimeTag}>
+                      Noted at{' '}
+                      {new Date(checked.notedAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </Text>
+                  ) : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <TextInput
+          value={biteLog.notes}
+          onChangeText={setBiteNotes}
+          placeholder={t.symptomNotesPlaceholder}
+          placeholderTextColor="#92400E"
+          multiline
+          style={styles.notesInput}
+        />
       </Card>
+
+      {/* Doctor Summary Card + 1-Tap SMS (Offline), WhatsApp & Share */}
+      <DoctorSummaryCard />
     </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  scroll: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  content: {
-    padding: spacing.lg,
-    gap: 12,
-    paddingBottom: 110,
-  },
+  scroll: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: spacing.lg, gap: 12, paddingBottom: 115 },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -150,11 +343,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: radius.pill,
   },
-  offlineBadgeText: {
-    color: colors.tealDark,
-    fontSize: 12,
-    fontWeight: '800',
-  },
+  offlineBadgeText: { color: colors.tealDark, fontSize: 12, fontWeight: '800' },
   callChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -164,20 +353,28 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: radius.pill,
   },
-  callChipText: {
-    color: colors.white,
-    fontSize: 13,
-    fontWeight: '900',
-  },
-  timerCard: {
-    borderColor: colors.crimsonBorder,
-    backgroundColor: colors.surface,
-  },
-  rowBetween: {
+  callChipText: { color: colors.white, fontSize: 13, fontWeight: '900' },
+  voiceBar: {
+    backgroundColor: colors.navy,
+    borderRadius: radius.lg,
+    padding: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 12,
   },
+  voiceBarActive: { backgroundColor: colors.indigo },
+  voiceIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  voiceTitle: { color: colors.white, fontSize: 14.5, fontWeight: '900' },
+  voiceSub: { color: '#CBD5E1', fontSize: 11.5, marginTop: 1 },
+  timerCard: { borderColor: colors.crimsonBorder, backgroundColor: colors.surface },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   timerEyebrow: {
     fontSize: 12,
     fontWeight: '800',
@@ -185,11 +382,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
-  liveTag: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: colors.crimsonDark,
-  },
+  liveTag: { fontSize: 11, fontWeight: '900', color: colors.crimsonDark },
   timerDigits: {
     fontSize: 38,
     fontWeight: '900',
@@ -197,11 +390,7 @@ const styles = StyleSheet.create({
     marginVertical: 4,
     fontVariant: ['tabular-nums'],
   },
-  timerHint: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 18,
-  },
+  timerHint: { fontSize: 13, color: colors.textSecondary, lineHeight: 18 },
   timerBtnStart: {
     backgroundColor: colors.navy,
     borderRadius: radius.md,
@@ -222,56 +411,44 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  timerBtnText: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '900',
-  },
-  dontBanner: {
-    backgroundColor: colors.crimsonDark,
-    padding: spacing.md,
-    borderRadius: radius.md,
-  },
-  dontBannerText: {
-    color: colors.white,
-    fontSize: 12.5,
-    fontWeight: '700',
-    lineHeight: 18,
-  },
+  timerBtnText: { color: colors.white, fontSize: 14, fontWeight: '800' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sectionTitle: { fontSize: 16, fontWeight: '900' },
+  dontBanner: { backgroundColor: colors.crimsonDark, padding: spacing.md, borderRadius: radius.md },
+  dontBannerText: { color: colors.white, fontSize: 12.5, fontWeight: '700', lineHeight: 18 },
   dontCard: {
     flexDirection: 'row',
     gap: 10,
     backgroundColor: colors.crimsonSoft,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.crimsonBorder,
     borderRadius: radius.md,
     padding: spacing.md,
-  },
-  dontItemTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#7F1D1D',
-  },
-  dontItemReason: {
-    fontSize: 12.5,
-    color: '#991B1B',
-    marginTop: 2,
-    lineHeight: 17,
-  },
-  stepCard: {
-    flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 12,
   },
+  speakingOutline: { borderColor: colors.indigo, borderWidth: 2 },
+  speakingOutlineTeal: { borderColor: colors.indigo, borderWidth: 2 },
+  dontItemTitle: { fontSize: 14, fontWeight: '800', color: '#7F1D1D' },
+  dontItemReason: { fontSize: 12.5, color: '#991B1B', marginTop: 2, lineHeight: 17 },
+  speakerBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(220,38,38,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  speakerBtnActive: { backgroundColor: colors.indigo },
+  speakerBtnTeal: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.pill,
+    backgroundColor: colors.tealSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  speakerBtnActiveTeal: { backgroundColor: colors.indigo },
+  stepCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderWidth: 1.5, borderColor: colors.border },
   stepBadge: {
     width: 30,
     height: 30,
@@ -281,42 +458,47 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 2,
   },
-  stepNumber: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: '900',
-  },
-  stepTitle: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  stepBody: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginTop: 3,
-    lineHeight: 19,
-  },
-  redFlagCard: {
-    backgroundColor: colors.amberSoft,
+  stepNumber: { color: colors.white, fontSize: 14, fontWeight: '900' },
+  stepTitle: { fontSize: 14.5, fontWeight: '800', color: colors.text },
+  stepBody: { fontSize: 13, color: colors.textSecondary, marginTop: 3, lineHeight: 19 },
+  redFlagCard: { backgroundColor: colors.amberSoft, borderColor: '#FCD34D', gap: 8 },
+  trackerHint: { fontSize: 12, color: '#78350F', lineHeight: 17 },
+  subLbl: { fontSize: 12, fontWeight: '800', color: '#92400E', marginTop: 4 },
+  siteRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  siteChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.white,
+    borderWidth: 1,
     borderColor: '#FCD34D',
   },
-  flagRow: {
+  siteChipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
+  siteChipText: { fontSize: 12, fontWeight: '700', color: '#78350F' },
+  symCheckRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: 'rgba(255,255,255,0.65)',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
   },
-  flagDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#B45309',
-    marginTop: 6,
-  },
-  flagText: {
-    flex: 1,
+  symCheckRowActive: { backgroundColor: colors.crimsonSoft, borderColor: colors.crimsonBorder },
+  flagText: { fontSize: 13, color: '#78350F', lineHeight: 18 },
+  symTimeTag: { fontSize: 11, color: colors.crimsonDark, fontWeight: '700', marginTop: 2 },
+  notesInput: {
+    backgroundColor: colors.white,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     fontSize: 13,
-    color: '#78350F',
-    lineHeight: 18,
+    color: colors.text,
+    minHeight: 56,
+    textAlignVertical: 'top',
+    marginTop: 4,
   },
 });

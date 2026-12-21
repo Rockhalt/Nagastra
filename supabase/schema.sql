@@ -17,8 +17,9 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
-  create type facility_type as enum ('civil_hospital', 'district_hospital', 'sub_district_hospital', 'phc', 'rural_hospital', 'private_hospital', 'medical_college');
+  create type facility_type as enum ('civil_hospital', 'district_hospital', 'sub_district_hospital', 'phc', 'rural_hospital', 'private_hospital', 'medical_college', 'clinic');
 exception when duplicate_object then null; end $$;
+alter type facility_type add value if not exists 'clinic';
 
 do $$ begin
   create type rescue_status as enum ('pending', 'accepted', 'declined', 'en_route', 'completed', 'cancelled');

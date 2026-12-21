@@ -50,6 +50,13 @@ export const HospitalDetailScreen: React.FC<Props> = ({ hospitalId }) => {
         <Text style={styles.name}>{h.name}</Text>
         <Text style={styles.address}>{h.address}</Text>
 
+        {h.facilityType === 'clinic' ? (
+          <View style={styles.clinicWarn}>
+            <Ionicons name="alert-circle" size={18} color="#92400E" />
+            <Text style={styles.clinicWarnText}>{t.clinicWarning}</Text>
+          </View>
+        ) : null}
+
         <View style={styles.metaGrid}>
           <View style={styles.metaCell}>
             <Text style={styles.metaLbl}>{t.lastConfirmed}</Text>
@@ -182,6 +189,23 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceAlt,
     padding: spacing.md,
     borderRadius: radius.md,
+    lineHeight: 18,
+  },
+  clinicWarn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.amberSoft,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  clinicWarnText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#92400E',
     lineHeight: 18,
   },
   btnRow: { gap: 8, marginTop: 6 },

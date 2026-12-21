@@ -1,5 +1,13 @@
 export type Language = 'en' | 'mr' | 'hi';
 
+export type BiteSite = 'foot_ankle' | 'lower_leg' | 'hand_finger' | 'arm' | 'other';
+
+export interface BiteLog {
+  biteSite: BiteSite | null;
+  symptoms: { id: string; notedAt: string }[];
+  notes: string;
+}
+
 export type AsvStatus =
   | 'available'
   | 'unavailable'
@@ -21,7 +29,8 @@ export type FacilityType =
   | 'phc'
   | 'rural_hospital'
   | 'private_hospital'
-  | 'medical_college';
+  | 'medical_college'
+  | 'clinic';
 
 export type RescueStatus =
   | 'pending'

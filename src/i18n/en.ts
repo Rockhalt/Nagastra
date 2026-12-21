@@ -102,7 +102,11 @@ export const en = {
   filterSnakebiteOnly: 'Snakebite Care',
   filterAsvOnly: 'ASV Available Only',
   filterIcuOnly: 'ICU / Ventilator',
+  filterIncludeClinics: 'Show Clinics',
   filterAll: 'All',
+  clinicBadge: 'Clinic (Primary)',
+  clinicWarning: 'Primary clinic — NOT verified for antivenom (ASV). Call 112 or reach an ASV hospital.',
+  resultsCountLabel: 'facilities found',
   lastConfirmed: 'Last confirmed',
   vials: 'vials',
   callHospital: 'Call',
@@ -293,4 +297,36 @@ export const en = {
   netSyncNow: 'Sync Now',
   netSyncedAt: 'Last synced',
   netCloudReady: 'Cloud ready (add .env Supabase keys)',
+
+  // Voice First-Aid Guide (Offline TTS)
+  voiceListenFull: 'Listen Aloud (Offline)',
+  voiceStop: 'Stop Audio',
+  voiceSpeaking: 'Speaking…',
+  voiceTapToHear: 'Tap speaker on any step to hear it aloud.',
+  voiceQuickPlay: 'Hear First Aid',
+
+  // Emergency SMS / WhatsApp & Doctor Summary Card
+  shareEmergencyTitle: 'Share Live Location & Bite Info',
+  shareSmsBtn: 'SMS (Offline)',
+  shareWhatsAppBtn: 'WhatsApp',
+  shareMoreBtn: 'Share',
+  doctorCardTitle: 'Doctor Summary Card',
+  doctorCardSub: 'Show this screen to the casualty doctor immediately on arrival.',
+  biteSiteLabel: 'Where was the bite?',
+  symptomTrackerTitle: 'Track Symptoms for the Doctor',
+  symptomTrackerHint: 'Tap each symptom observed — times are saved automatically.',
+  symptomNotesPlaceholder: 'Extra notes (e.g., saw snake color/size, vomiting time)',
+  clearBiteLog: 'Clear Log',
+  noSymptomsChecked: 'No symptoms checked yet.',
+  exactBiteTime: 'Bite Time',
+  elapsedLabel: 'Elapsed',
+  clueNeuro: 'Neurotoxic signs noted — inform ER for airway/ventilator readiness.',
+  clueHemo: 'Swelling / bleeding noted — inform ER for WBCT clotting test.',
+  clueInformationalOnly: 'Informational summary only; clinical diagnosis is made by the doctor.',
+
+  // Bite Me quick emergency button
+  biteMeBtn: 'Bite Me',
+  biteMeSub: 'Instantly show all nearby hospitals sorted by GPS distance',
+  biteModeBannerTitle: 'Nearby Hospitals (Sorted by Distance)',
+  biteModeBannerSub: 'All hospitals listed — call ahead to confirm anti-venom & rush immediately.',
 };

@@ -5,6 +5,8 @@ import {
   AsvCategory,
   AsvStatus,
   AsvUpdateLog,
+  BiteLog,
+  BiteSite,
   Coordinates,
   EmergencyReport,
   FacilityType,
@@ -31,9 +33,11 @@ import {
 import {
   applyOverdueRule,
   loadActiveUserId,
+  loadBiteLog,
   loadBiteTimerStart,
   loadCachedSnapshot,
   saveActiveUserId,
+  saveBiteLog,
   saveBiteTimerStart,
   saveCachedSnapshot,
 } from './storage';
@@ -72,11 +76,16 @@ interface StoreContextValue {
   isLocating: boolean;
   refreshLocation: () => Promise<Coordinates>;
 
-  // Emergency & Bite Timer
+  // Emergency & Bite Timer + Symptom Log for Doctor Summary
   biteTimerStart: number | null;
   elapsedSeconds: number;
   startBiteTimer: () => void;
   stopBiteTimer: () => void;
+  biteLog: BiteLog;
+  setBiteSite: (site: BiteSite | null) => void;
+  toggleBiteSymptom: (symptomId: string) => void;
+  setBiteNotes: (notes: string) => void;
+  clearBiteLog: () => void;
   emergencyModalOpen: boolean;
   openEmergencyModal: () => void;
   closeEmergencyModal: () => void;
@@ -199,6 +208,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [biteTimerStart, setBiteTimerStart] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [biteLog, setBiteLog] = useState<BiteLog>({ biteSite: null, symptoms: [], notes: '' });
   const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
 
   const [hospitals, setHospitals] = useState<Hospital[]>(INITIAL_HOSPITALS);
@@ -220,12 +230,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [cached, savedTimer, savedUserId] = await Promise.all([
+      const [cached, savedTimer, savedUserId, savedBiteLog] = await Promise.all([
         loadCachedSnapshot(),
         loadBiteTimerStart(),
         loadActiveUserId(),
+        loadBiteLog(),
       ]);
       if (!mounted) return;
+
+      if (savedBiteLog) {
+        setBiteLog(savedBiteLog);
+      }
 
       if (savedTimer) {
         setBiteTimerStart(savedTimer);
@@ -539,6 +554,40 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setBiteTimerStart(null);
     setElapsedSeconds(0);
     saveBiteTimerStart(null);
+  }, []);
+
+  const setBiteSite = useCallback((site: BiteSite | null) => {
+    setBiteLog((prev) => {
+      const next: BiteLog = { ...prev, biteSite: prev.biteSite === site ? null : site };
+      saveBiteLog(next);
+      return next;
+    });
+  }, []);
+
+  const toggleBiteSymptom = useCallback((symptomId: string) => {
+    setBiteLog((prev) => {
+      const exists = prev.symptoms.some((s) => s.id === symptomId);
+      const symptoms = exists
+        ? prev.symptoms.filter((s) => s.id !== symptomId)
+        : [...prev.symptoms, { id: symptomId, notedAt: new Date().toISOString() }];
+      const next: BiteLog = { ...prev, symptoms };
+      saveBiteLog(next);
+      return next;
+    });
+  }, []);
+
+  const setBiteNotes = useCallback((notes: string) => {
+    setBiteLog((prev) => {
+      const next: BiteLog = { ...prev, notes };
+      saveBiteLog(next);
+      return next;
+    });
+  }, []);
+
+  const clearBiteLog = useCallback(() => {
+    const empty: BiteLog = { biteSite: null, symptoms: [], notes: '' };
+    setBiteLog(empty);
+    saveBiteLog(empty);
   }, []);
 
   const logEmergencyEvent = useCallback(
@@ -1220,6 +1269,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         elapsedSeconds,
         startBiteTimer,
         stopBiteTimer,
+        biteLog,
+        setBiteSite,
+        toggleBiteSymptom,
+        setBiteNotes,
+        clearBiteLog,
         emergencyModalOpen,
         openEmergencyModal: () => setEmergencyModalOpen(true),
         closeEmergencyModal: () => setEmergencyModalOpen(false),

@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppStateSnapshot, Hospital } from '../types';
+import { AppStateSnapshot, BiteLog, Hospital } from '../types';
 
 const SNAPSHOT_KEY = '@nagastra_state_v1';
 const BITE_TIMER_KEY = '@nagastra_bite_timer_v1';
+const BITE_LOG_KEY = '@nagastra_bite_log_v1';
 const ACTIVE_USER_KEY = '@nagastra_active_user_id_v1';
 
 export const OVERDUE_THRESHOLD_MS = 24 * 60 * 60 * 1000; // 24 hours per flowchart
@@ -89,6 +90,24 @@ export const saveActiveUserId = async (userId: string | null): Promise<void> => 
     } else {
       await AsyncStorage.setItem(ACTIVE_USER_KEY, userId);
     }
+  } catch {
+    // ignore
+  }
+};
+
+export const loadBiteLog = async (): Promise<BiteLog | null> => {
+  try {
+    const raw = await AsyncStorage.getItem(BITE_LOG_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as BiteLog;
+  } catch {
+    return null;
+  }
+};
+
+export const saveBiteLog = async (log: BiteLog): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(BITE_LOG_KEY, JSON.stringify(log));
   } catch {
     // ignore
   }

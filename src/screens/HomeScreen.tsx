@@ -7,22 +7,19 @@ import { useI18n } from '../i18n';
 import { useStore } from '../services/store';
 import { formatRelativeTime } from '../services/storage';
 import { Card } from '../components/Card';
-import { formatTimer } from '../components/SOSButton';
 
 interface Props {
   onNavigate: (route: RouteName) => void;
+  onBiteMe: () => void;
 }
 
-export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
+export const HomeScreen: React.FC<Props> = ({ onNavigate, onBiteMe }) => {
   const { t } = useI18n();
   const {
     hospitals,
     rescuers,
     lastSyncedAt,
     openEmergencyModal,
-    biteTimerStart,
-    elapsedSeconds,
-    startBiteTimer,
     activeUser,
     isOnline,
     isSyncing,
@@ -125,28 +122,21 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
         <Ionicons name="chevron-forward" size={22} color="#FEE2E2" />
       </Pressable>
 
-      {/* Active Bite Timer Strip */}
+      {/* Prominent "Bite Me" button — 1-tap list of all nearby hospitals */}
       <Pressable
-        onPress={() => {
-          if (!biteTimerStart) startBiteTimer();
-          openEmergencyModal();
-        }}
-        style={[styles.timerStrip, biteTimerStart ? styles.timerStripActive : null]}
+        onPress={onBiteMe}
+        style={({ pressed }) => [styles.biteMeCard, pressed && { opacity: 0.92 }]}
+        accessibilityRole="button"
+        accessibilityLabel={t.biteMeBtn}
       >
-        <Ionicons
-          name="timer"
-          size={20}
-          color={biteTimerStart ? colors.crimsonDark : colors.navy}
-        />
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.timerStripTitle, biteTimerStart ? { color: colors.crimsonDark } : null]}>
-            {biteTimerStart ? `${t.biteTimerTitle}: ${formatTimer(elapsedSeconds)}` : t.biteTimerStart}
-          </Text>
-          <Text style={styles.timerStripSub}>
-            {biteTimerStart ? t.biteTimerRunning : t.biteTimerHint}
-          </Text>
+        <View style={styles.biteMeIconWrap}>
+          <Ionicons name="navigate-circle" size={28} color={colors.white} />
         </View>
-        <Text style={styles.timerStripAction}>{biteTimerStart ? t.sosShort : '▶'}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.biteMeTitle}>{t.biteMeBtn}</Text>
+          <Text style={styles.biteMeSub}>{t.biteMeSub}</Text>
+        </View>
+        <Ionicons name="arrow-forward-circle" size={26} color="#FFEDD5" />
       </Pressable>
 
       {/* Overdue >24h Transparency Alert */}
@@ -326,6 +316,38 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     marginTop: 3,
     lineHeight: 17,
+  },
+  biteMeCard: {
+    backgroundColor: '#9A3412',
+    borderRadius: radius.xl,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1.5,
+    borderColor: '#FB923C',
+    ...shadow.elevated,
+  },
+  biteMeIconWrap: {
+    width: 46,
+    height: 46,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  biteMeTitle: {
+    color: colors.white,
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: 0.2,
+  },
+  biteMeSub: {
+    color: '#FFEDD5',
+    fontSize: 12,
+    marginTop: 2,
+    lineHeight: 16,
   },
   timerStrip: {
     flexDirection: 'row',

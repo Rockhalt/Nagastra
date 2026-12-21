@@ -1,11 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DO_NOT_ITEMS, FIRST_AID_STEPS, RED_FLAG_ENTRIES } from '../data/firstAid';
 import { colors, radius, shadow, spacing } from '../theme/colors';
 import { useI18n } from '../i18n';
 import { useStore } from '../services/store';
 import { callPhoneNumber, formatCoords, haversineKm, openMapNavigation } from '../services/geo';
+import { buildEmergencyMessage, sendEmergencySms, sendEmergencyWhatsApp } from '../services/share';
+import { speakSequence, stopSpeaking } from '../services/voice';
 import { formatTimer } from './SOSButton';
 import { StatusBadge } from './StatusBadge';
 
@@ -15,15 +18,18 @@ interface Props {
 }
 
 export const EmergencyModal: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAid }) => {
-  const { t } = useI18n();
+  const { t, lang, loc } = useI18n();
   const insets = useSafeAreaInsets();
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const {
+    activeUser,
     emergencyModalOpen,
     closeEmergencyModal,
     biteTimerStart,
     elapsedSeconds,
     startBiteTimer,
     stopBiteTimer,
+    biteLog,
     coords,
     resolvedAddress,
     refreshLocation,
@@ -31,6 +37,13 @@ export const EmergencyModal: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAi
     hospitals,
     logEmergencyEvent,
   } = useStore();
+
+  useEffect(() => {
+    if (!emergencyModalOpen) {
+      stopSpeaking();
+      setIsSpeaking(false);
+    }
+  }, [emergencyModalOpen]);
 
   const nearestAsv = hospitals
     .filter((h) => h.treatsSnakebite && h.asvStatus === 'available')
@@ -53,6 +66,44 @@ export const EmergencyModal: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAi
     logEmergencyEvent(true, nearestAsv?.hospital.id ?? null, 'Tapped 112 inside SOS emergency panel.');
     if (!biteTimerStart) startBiteTimer();
     callPhoneNumber('112');
+  };
+
+  const symptomLabels = biteLog.symptoms
+    .map((s) => RED_FLAG_ENTRIES.find((e) => e.id === s.id))
+    .filter((x): x is NonNullable<typeof x> => Boolean(x))
+    .map((x) => loc(x.label));
+
+  const shareMessage = buildEmergencyMessage({
+    lang,
+    patientName: activeUser?.fullName,
+    biteTimerStart,
+    elapsedSeconds,
+    biteSite: biteLog.biteSite,
+    symptomLabels,
+    coords,
+    resolvedAddress,
+    nearestHospital: nearestAsv ? { hospital: nearestAsv.hospital, distanceKm: nearestAsv.distance } : null,
+    emergencyNotes: biteLog.notes,
+  });
+
+  const emgPhone = activeUser?.emergencyContactPhone || undefined;
+
+  const handleToggleVoice = () => {
+    if (isSpeaking) {
+      stopSpeaking();
+      setIsSpeaking(false);
+      return;
+    }
+    setIsSpeaking(true);
+    speakSequence(
+      [
+        ...DO_NOT_ITEMS.slice(0, 3).map((d) => ({ id: d.id, text: loc(d.title) })),
+        ...FIRST_AID_STEPS.slice(0, 3).map((s) => ({ id: s.id, text: `${loc(s.title)}. ${loc(s.body)}` })),
+      ],
+      lang,
+      () => {},
+      () => setIsSpeaking(false)
+    );
   };
 
   return (
@@ -81,6 +132,37 @@ export const EmergencyModal: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAi
                 <Text style={styles.call112Sub}>{t.call112Sub}</Text>
               </View>
               <Ionicons name="chevron-forward" size={22} color="#FEE2E2" />
+            </Pressable>
+
+            {/* One-tap SMS (offline!) & WhatsApp Location Share + Voice Readout */}
+            <View style={styles.quickBtnRow}>
+              <Pressable
+                onPress={() => sendEmergencySms(shareMessage, emgPhone)}
+                style={[styles.halfBtn, { backgroundColor: colors.navy }]}
+              >
+                <Ionicons name="chatbox-ellipses" size={16} color={colors.white} />
+                <Text style={styles.halfBtnText}>{t.shareSmsBtn}</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => sendEmergencyWhatsApp(shareMessage, emgPhone)}
+                style={[styles.halfBtn, { backgroundColor: '#15803D' }]}
+              >
+                <Ionicons name="logo-whatsapp" size={16} color={colors.white} />
+                <Text style={styles.halfBtnText}>{t.shareWhatsAppBtn}</Text>
+              </Pressable>
+            </View>
+            <Pressable
+              onPress={handleToggleVoice}
+              style={[styles.outlineBtn, { borderColor: isSpeaking ? colors.indigo : colors.navy, backgroundColor: isSpeaking ? colors.indigoSoft : colors.surface }]}
+            >
+              <Ionicons
+                name={isSpeaking ? 'stop-circle' : 'volume-high'}
+                size={18}
+                color={isSpeaking ? colors.indigo : colors.navy}
+              />
+              <Text style={[styles.outlineBtnText, isSpeaking && { color: colors.indigo }]}>
+                {isSpeaking ? t.voiceStop : t.voiceQuickPlay}
+              </Text>
             </Pressable>
 
             {/* Bite Timer */}

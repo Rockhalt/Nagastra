@@ -97,7 +97,11 @@ export const hi: typeof en = {
   filterSnakebiteOnly: 'सर्पदंश उपचार',
   filterAsvOnly: 'केवल ASV उपलब्ध',
   filterIcuOnly: 'ICU / वेंटिलेटर',
+  filterIncludeClinics: 'क्लिनिक दिखाएँ',
   filterAll: 'सभी',
+  clinicBadge: 'क्लिनिक (प्राथमिक)',
+  clinicWarning: 'प्राथमिक क्लिनिक — एंटी-वेनम (ASV) की पुष्टि नहीं। सर्पदंश में 112 कॉल करें या ASV अस्पताल जाएँ।',
+  resultsCountLabel: 'केंद्र मिले',
   lastConfirmed: 'अंतिम पुष्टि',
   vials: 'वायल',
   callHospital: 'कॉल करें',
@@ -281,4 +285,36 @@ export const hi: typeof en = {
   netSyncNow: 'सिंक करें',
   netSyncedAt: 'अंतिम सिंक',
   netCloudReady: 'क्लाउड तैयार (.env Supabase कुंजी जोड़ें)',
+
+  // Voice First-Aid Guide (Offline TTS)
+  voiceListenFull: 'ऑडियो सुनें (ऑफ़लाइन)',
+  voiceStop: 'ऑडियो रोकें',
+  voiceSpeaking: 'बोल रहा है…',
+  voiceTapToHear: 'किसी भी चरण को सुनने के लिए स्पीकर आइकन दबाएँ।',
+  voiceQuickPlay: 'प्राथमिक उपचार सुनें',
+
+  // Emergency SMS / WhatsApp & Doctor Summary Card
+  shareEmergencyTitle: 'लोकेशन और सर्पदंश जानकारी साझा करें',
+  shareSmsBtn: 'SMS (ऑफ़लाइन)',
+  shareWhatsAppBtn: 'WhatsApp',
+  shareMoreBtn: 'शेयर',
+  doctorCardTitle: 'डॉक्टर सारांश कार्ड',
+  doctorCardSub: 'अस्पताल पहुँचते ही यह स्क्रीन तुरंत डॉक्टर को दिखाएँ।',
+  biteSiteLabel: 'साँप ने कहाँ काटा?',
+  symptomTrackerTitle: 'डॉक्टर के लिए लक्षण नोट करें',
+  symptomTrackerHint: 'दिखने वाले हर लक्षण पर टैप करें — समय अपने आप सेव होगा।',
+  symptomNotesPlaceholder: 'अतिरिक्त जानकारी (जैसे साँप का रंग/आकार, उल्टी का समय)',
+  clearBiteLog: 'लॉग साफ़ करें',
+  noSymptomsChecked: 'अभी कोई लक्षण नहीं चुना गया है।',
+  exactBiteTime: 'काटने का समय',
+  elapsedLabel: 'बीता समय',
+  clueNeuro: 'न्यूरोटॉक्सिक लक्षण दिख रहे हैं — डॉक्टर को श्वसन/वेंटिलेटर तैयारी की सूचना दें।',
+  clueHemo: 'सूजन / रक्तस्राव दिख रहा है — रक्त जमने की जाँच (WBCT) हेतु डॉक्टर को बताएँ।',
+  clueInformationalOnly: 'यह केवल सूचना है; अंतिम चिकित्सीय निर्णय डॉक्टर लेंगे।',
+
+  // Bite Me quick emergency button
+  biteMeBtn: 'साँप ने काटा (Bite Me)',
+  biteMeSub: 'GPS दूरी के अनुसार नज़दीकी सभी अस्पताल तुरंत देखें',
+  biteModeBannerTitle: 'नज़दीकी सभी अस्पताल (दूरी के अनुसार)',
+  biteModeBannerSub: 'सभी अस्पताल दिखाए गए हैं — निकलने से पहले कॉल करके एंटी-वेनम की पुष्टि करें।',
 };

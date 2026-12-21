@@ -25,8 +25,17 @@ import { AdminPortalScreen } from './src/screens/AdminPortalScreen';
 
 const NagastraShell: React.FC = () => {
   const { t } = useI18n();
-  const { isReady, activeUser, sessionRemovedNotice } = useStore();
+  const {
+    isReady,
+    activeUser,
+    sessionRemovedNotice,
+    biteTimerStart,
+    startBiteTimer,
+    refreshLocation,
+    logEmergencyEvent,
+  } = useStore();
   const [enteredAsGuest, setEnteredAsGuest] = useState(false);
+  const [biteMode, setBiteMode] = useState(false);
 
   // Immediately bounce back to the Sign In screen if the user was deleted in Supabase
   useEffect(() => {
@@ -42,7 +51,18 @@ const NagastraShell: React.FC = () => {
   const showAuthGate = !activeUser && !enteredAsGuest;
 
   const openHospitalsForCategory = (categoryId: string | null) => {
+    setBiteMode(false);
     setAsvCategoryFilter(categoryId);
+    setRoute('hospitals');
+  };
+
+  const handleBiteMe = () => {
+    setEnteredAsGuest(true);
+    setAsvCategoryFilter(null);
+    setBiteMode(true);
+    if (!biteTimerStart) startBiteTimer();
+    logEmergencyEvent(false, null, 'Tapped "Bite Me" button — opened nearby hospitals.');
+    refreshLocation().catch(() => {});
     setRoute('hospitals');
   };
 
@@ -155,9 +175,13 @@ const NagastraShell: React.FC = () => {
         />
 
         <View style={styles.content}>
-          {route === 'home' ? <HomeScreen onNavigate={(r) => setRoute(r)} /> : null}
+          {route === 'home' ? (
+            <HomeScreen onNavigate={(r) => setRoute(r)} onBiteMe={handleBiteMe} />
+          ) : null}
           {route === 'hospitals' ? (
             <HospitalsScreen
+              biteMode={biteMode}
+              onExitBiteMode={() => setBiteMode(false)}
               initialCategoryFilter={asvCategoryFilter}
               onClearCategoryFilter={() => setAsvCategoryFilter(null)}
               onSelectHospital={(id) => {

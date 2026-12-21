@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ALL_DISTRICTS } from '../data/seed';
+import { Hospital } from '../types';
 import { colors, radius, spacing } from '../theme/colors';
 import { useI18n } from '../i18n';
 import { useStore } from '../services/store';
@@ -9,17 +10,22 @@ import { callPhoneNumber, haversineKm, openMapNavigation } from '../services/geo
 import { formatRelativeTime } from '../services/storage';
 import { Card } from '../components/Card';
 import { StatusBadge } from '../components/StatusBadge';
+import { formatTimer } from '../components/SOSButton';
 
 interface Props {
   onSelectHospital: (hospitalId: string) => void;
   initialCategoryFilter?: string | null;
   onClearCategoryFilter?: () => void;
+  biteMode?: boolean;
+  onExitBiteMode?: () => void;
 }
 
 export const HospitalsScreen: React.FC<Props> = ({
   onSelectHospital,
   initialCategoryFilter = null,
   onClearCategoryFilter,
+  biteMode = false,
+  onExitBiteMode,
 }) => {
   const { t, loc } = useI18n();
   const {
@@ -31,13 +37,28 @@ export const HospitalsScreen: React.FC<Props> = ({
     isSyncing,
     refreshLocation,
     syncNow,
+    biteTimerStart,
+    elapsedSeconds,
   } = useStore();
 
   const [query, setQuery] = useState('');
   const [district, setDistrict] = useState<string>('ALL');
-  const [snakebiteOnly, setSnakebiteOnly] = useState(true);
+  const [snakebiteOnly, setSnakebiteOnly] = useState(!biteMode);
   const [asvOnly, setAsvOnly] = useState(false);
   const [icuOnly, setIcuOnly] = useState(false);
+  const [includeClinics, setIncludeClinics] = useState(false);
+
+  // When entering via "Bite Me", show all hospitals (excluding tiny non-ASV clinics by default so victims see real hospitals first)
+  useEffect(() => {
+    if (biteMode) {
+      setQuery('');
+      setDistrict('ALL');
+      setSnakebiteOnly(false);
+      setAsvOnly(false);
+      setIcuOnly(false);
+      setIncludeClinics(false);
+    }
+  }, [biteMode]);
 
   const activeCategoryObj = initialCategoryFilter
     ? asvCategories.find((c) => c.id === initialCategoryFilter)
@@ -47,6 +68,7 @@ export const HospitalsScreen: React.FC<Props> = ({
     const q = query.trim().toLowerCase();
     return hospitals
       .filter((h) => {
+        if (!includeClinics && h.facilityType === 'clinic') return false;
         if (snakebiteOnly && !h.treatsSnakebite) return false;
         if (asvOnly && h.asvStatus !== 'available') return false;
         if (icuOnly && !h.hasIcuVentilator) return false;
@@ -66,31 +88,156 @@ export const HospitalsScreen: React.FC<Props> = ({
         distance: haversineKm(coords.latitude, coords.longitude, h.latitude, h.longitude),
       }))
       .sort((a, b) => a.distance - b.distance);
-  }, [hospitals, query, district, snakebiteOnly, asvOnly, icuOnly, initialCategoryFilter, coords]);
+  }, [hospitals, query, district, snakebiteOnly, asvOnly, icuOnly, includeClinics, initialCategoryFilter, coords]);
 
-  const sourceLabel = (src: string) => {
-    if (src === 'hospital_self_update') return t.srcSelfUpdate;
-    if (src === 'dho_nhm_list') return t.srcDhoNhm;
-    if (src === 'state_drug_store') return t.srcStateDrugStore;
-    return t.srcAdminVerified;
-  };
+  const sourceLabel = useCallback(
+    (src: string) => {
+      if (src === 'hospital_self_update') return t.srcSelfUpdate;
+      if (src === 'dho_nhm_list') return t.srcDhoNhm;
+      if (src === 'state_drug_store') return t.srcStateDrugStore;
+      return t.srcAdminVerified;
+    },
+    [t]
+  );
 
-  return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          refreshing={isSyncing}
-          onRefresh={() => {
-            syncNow();
-            refreshLocation();
-          }}
-          tintColor={colors.navy}
-          colors={[colors.navy]}
-        />
-      }
-    >
+  const renderHospitalItem = useCallback(
+    ({ item: { hospital: h, distance } }: { item: { hospital: Hospital; distance: number } }) => {
+      const isClinic = h.facilityType === 'clinic';
+      return (
+        <Card style={styles.hospCard}>
+          <Pressable onPress={() => onSelectHospital(h.id)}>
+            <View style={styles.rowBetween}>
+              {isClinic ? (
+                <View style={styles.clinicBadgePill}>
+                  <Ionicons name="medkit-outline" size={12} color="#92400E" />
+                  <Text style={styles.clinicBadgeText}>{t.clinicBadge}</Text>
+                </View>
+              ) : (
+                <StatusBadge status={h.asvStatus} />
+              )}
+              <Text style={styles.distance}>
+                {distance.toFixed(1)} {t.kmAway}
+              </Text>
+            </View>
+
+            <Text style={styles.hospName}>{h.name}</Text>
+            <Text style={styles.hospMeta}>
+              {h.taluka ? `${h.taluka}, ` : ''}
+              {h.district}
+              {h.vialsInStock !== null ? ` • ${h.vialsInStock} ${t.vials}` : ''}
+            </Text>
+
+            {/* Tags row */}
+            <View style={styles.tagsRow}>
+              <View style={styles.tag}>
+                <Text style={styles.tagText}>
+                  {isClinic ? t.clinicBadge : h.onGovernmentList ? t.govtListBadge : t.nonGovtBadge}
+                </Text>
+              </View>
+              {h.hasIcuVentilator ? (
+                <View style={[styles.tag, { backgroundColor: colors.indigoSoft }]}>
+                  <Text style={[styles.tagText, { color: colors.indigo }]}>{t.icuBadge}</Text>
+                </View>
+              ) : null}
+              <View style={styles.tag}>
+                <Text style={styles.tagText}>{sourceLabel(h.verificationSource)}</Text>
+              </View>
+            </View>
+
+            {/* Last confirmed timestamp */}
+            {!isClinic ? (
+              <View style={styles.confirmedRow}>
+                <Ionicons name="time-outline" size={14} color={colors.textMuted} />
+                <Text style={styles.confirmedText}>
+                  {t.lastConfirmed}:{' '}
+                  <Text style={{ fontWeight: '700', color: colors.text }}>
+                    {formatRelativeTime(h.lastConfirmedAt, {
+                      justNow: t.justNow,
+                      minutesAgo: t.minutesAgo,
+                      hoursAgo: t.hoursAgo,
+                      daysAgo: t.daysAgo,
+                      neverConfirmed: t.neverConfirmed,
+                    })}
+                  </Text>
+                </Text>
+              </View>
+            ) : null}
+
+            {isClinic ? (
+              <View style={styles.warnStrip}>
+                <Ionicons name="alert-circle" size={14} color="#92400E" />
+                <Text style={styles.warnStripText}>{t.clinicWarning}</Text>
+              </View>
+            ) : h.asvStatus === 'verification_overdue' ? (
+              <View style={styles.warnStrip}>
+                <Ionicons name="warning" size={14} color="#92400E" />
+                <Text style={styles.warnStripText}>{t.callBeforeTravel}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+
+          {/* One-tap Call & Navigate */}
+          <View style={styles.actionRow}>
+            <Pressable
+              onPress={() => callPhoneNumber(h.emergencyPhone || h.phone)}
+              style={[styles.actionBtn, { backgroundColor: colors.navy }]}
+            >
+              <Ionicons name="call" size={16} color={colors.white} />
+              <Text style={styles.actionText}>{t.callHospital}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => openMapNavigation(h.latitude, h.longitude, h.name)}
+              style={[styles.actionBtn, { backgroundColor: colors.tealDark }]}
+            >
+              <Ionicons name="navigate" size={16} color={colors.white} />
+              <Text style={styles.actionText}>{t.navigate}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onSelectHospital(h.id)}
+              style={[styles.detailBtn]}
+              accessibilityLabel={t.hospitalDetailsTitle}
+            >
+              <Ionicons name="chevron-forward" size={18} color={colors.navy} />
+            </Pressable>
+          </View>
+        </Card>
+      );
+    },
+    [onSelectHospital, sourceLabel, t]
+  );
+
+  const listHeader = (
+    <View style={{ gap: 10 }}>
+      {/* Active Bite Me Banner */}
+      {biteMode ? (
+        <View style={styles.biteBanner}>
+          <View style={styles.rowBetween}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+              <Ionicons name="warning" size={18} color={colors.white} />
+              <Text style={styles.biteBannerTitle}>{t.biteModeBannerTitle}</Text>
+            </View>
+            {onExitBiteMode ? (
+              <Pressable onPress={onExitBiteMode} hitSlop={8}>
+                <Ionicons name="close-circle" size={20} color="#FEE2E2" />
+              </Pressable>
+            ) : null}
+          </View>
+          <Text style={styles.biteBannerSub}>{t.biteModeBannerSub}</Text>
+          <View style={styles.biteBannerBottom}>
+            <Text style={styles.biteBannerTimer}>
+              {biteTimerStart ? `${t.biteTimerTitle}: ${formatTimer(elapsedSeconds)}` : `${filtered.length} hospitals`}
+            </Text>
+            <Pressable
+              onPress={() => callPhoneNumber('112')}
+              style={styles.biteCallBtn}
+            >
+              <Ionicons name="call" size={14} color={colors.crimsonDark} />
+              <Text style={styles.biteCallText}>112</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
       {/* GPS bar */}
       <View style={styles.gpsBar}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
@@ -167,6 +314,20 @@ export const HospitalsScreen: React.FC<Props> = ({
             {t.filterIcuOnly}
           </Text>
         </Pressable>
+        <Pressable
+          onPress={() =>
+            setIncludeClinics((v) => {
+              const next = !v;
+              if (next) setSnakebiteOnly(false);
+              return next;
+            })
+          }
+          style={[styles.chip, includeClinics && styles.chipActiveAmber]}
+        >
+          <Text style={[styles.chipText, includeClinics && styles.chipTextActive]}>
+            {t.filterIncludeClinics}
+          </Text>
+        </Pressable>
       </ScrollView>
 
       {/* District selector */}
@@ -190,105 +351,46 @@ export const HospitalsScreen: React.FC<Props> = ({
         ))}
       </ScrollView>
 
-      {/* Offline note */}
+      {/* Offline note + count */}
       <View style={styles.offlineHint}>
         <Ionicons name="cloud-offline" size={14} color={colors.slate} />
-        <Text style={styles.offlineHintText}>{t.cachedOfflineNote}</Text>
+        <Text style={styles.offlineHintText}>
+          {filtered.length} {t.resultsCountLabel} • {t.cachedOfflineNote}
+        </Text>
       </View>
+    </View>
+  );
 
-      {/* List */}
-      {filtered.length === 0 ? (
+  return (
+    <FlatList
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      data={filtered}
+      keyExtractor={(item) => item.hospital.id}
+      renderItem={renderHospitalItem}
+      ListHeaderComponent={listHeader}
+      ListEmptyComponent={
         <Card>
           <Text style={styles.emptyText}>{t.noHospitalsMatch}</Text>
         </Card>
-      ) : (
-        filtered.map(({ hospital: h, distance }) => (
-          <Card key={h.id} style={styles.hospCard}>
-            <Pressable onPress={() => onSelectHospital(h.id)}>
-              <View style={styles.rowBetween}>
-                <StatusBadge status={h.asvStatus} />
-                <Text style={styles.distance}>
-                  {distance.toFixed(1)} {t.kmAway}
-                </Text>
-              </View>
-
-              <Text style={styles.hospName}>{h.name}</Text>
-              <Text style={styles.hospMeta}>
-                {h.taluka ? `${h.taluka}, ` : ''}
-                {h.district}
-                {h.vialsInStock !== null ? ` • ${h.vialsInStock} ${t.vials}` : ''}
-              </Text>
-
-              {/* Tags row */}
-              <View style={styles.tagsRow}>
-                <View style={styles.tag}>
-                  <Text style={styles.tagText}>
-                    {h.onGovernmentList ? t.govtListBadge : t.nonGovtBadge}
-                  </Text>
-                </View>
-                {h.hasIcuVentilator ? (
-                  <View style={[styles.tag, { backgroundColor: colors.indigoSoft }]}>
-                    <Text style={[styles.tagText, { color: colors.indigo }]}>{t.icuBadge}</Text>
-                  </View>
-                ) : null}
-                <View style={styles.tag}>
-                  <Text style={styles.tagText}>{sourceLabel(h.verificationSource)}</Text>
-                </View>
-              </View>
-
-              {/* Last confirmed timestamp */}
-              <View style={styles.confirmedRow}>
-                <Ionicons name="time-outline" size={14} color={colors.textMuted} />
-                <Text style={styles.confirmedText}>
-                  {t.lastConfirmed}:{' '}
-                  <Text style={{ fontWeight: '700', color: colors.text }}>
-                    {formatRelativeTime(h.lastConfirmedAt, {
-                      justNow: t.justNow,
-                      minutesAgo: t.minutesAgo,
-                      hoursAgo: t.hoursAgo,
-                      daysAgo: t.daysAgo,
-                      neverConfirmed: t.neverConfirmed,
-                    })}
-                  </Text>
-                </Text>
-              </View>
-
-              {h.asvStatus === 'verification_overdue' ? (
-                <View style={styles.warnStrip}>
-                  <Ionicons name="warning" size={14} color="#92400E" />
-                  <Text style={styles.warnStripText}>{t.callBeforeTravel}</Text>
-                </View>
-              ) : null}
-            </Pressable>
-
-            {/* One-tap Call & Navigate */}
-            <View style={styles.actionRow}>
-              <Pressable
-                onPress={() => callPhoneNumber(h.emergencyPhone || h.phone)}
-                style={[styles.actionBtn, { backgroundColor: colors.navy }]}
-              >
-                <Ionicons name="call" size={16} color={colors.white} />
-                <Text style={styles.actionText}>{t.callHospital}</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => openMapNavigation(h.latitude, h.longitude, h.name)}
-                style={[styles.actionBtn, { backgroundColor: colors.tealDark }]}
-              >
-                <Ionicons name="navigate" size={16} color={colors.white} />
-                <Text style={styles.actionText}>{t.navigate}</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => onSelectHospital(h.id)}
-                style={[styles.detailBtn]}
-                accessibilityLabel={t.hospitalDetailsTitle}
-              >
-                <Ionicons name="chevron-forward" size={18} color={colors.navy} />
-              </Pressable>
-            </View>
-          </Card>
-        ))
-      )}
-    </ScrollView>
+      }
+      initialNumToRender={12}
+      maxToRenderPerBatch={12}
+      windowSize={7}
+      removeClippedSubviews
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        <RefreshControl
+          refreshing={isSyncing}
+          onRefresh={() => {
+            syncNow();
+            refreshLocation();
+          }}
+          tintColor={colors.navy}
+          colors={[colors.navy]}
+        />
+      }
+    />
   );
 };
 
@@ -381,6 +483,24 @@ const styles = StyleSheet.create({
   chipActiveEmerald: {
     backgroundColor: colors.emerald,
     borderColor: colors.emerald,
+  },
+  chipActiveAmber: {
+    backgroundColor: '#B45309',
+    borderColor: '#B45309',
+  },
+  clinicBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.amberSoft,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  clinicBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#92400E',
   },
   chipText: {
     fontSize: 12,
@@ -518,5 +638,48 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: colors.textMuted,
     fontSize: 14,
+  },
+  biteBanner: {
+    backgroundColor: '#9A3412',
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: 6,
+  },
+  biteBannerTitle: {
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: '900',
+    flex: 1,
+  },
+  biteBannerSub: {
+    color: '#FFEDD5',
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  biteBannerBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  biteBannerTimer: {
+    color: colors.white,
+    fontSize: 13,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+  },
+  biteCallBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.white,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+  },
+  biteCallText: {
+    color: colors.crimsonDark,
+    fontSize: 12.5,
+    fontWeight: '900',
   },
 });

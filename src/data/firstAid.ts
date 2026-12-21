@@ -188,30 +188,58 @@ export const DO_NOT_ITEMS: WarningItem[] = [
   },
 ];
 
-export const RED_FLAG_SIGNS: LocalizedText[] = [
+export interface SymptomSign {
+  id: string;
+  system: 'neuro' | 'hemo' | 'general';
+  label: LocalizedText;
+}
+
+export const RED_FLAG_ENTRIES: SymptomSign[] = [
   {
-    en: 'Drooping eyelids (ptosis), double vision, or difficulty opening mouth',
-    mr: 'पापण्या जड होऊन खाली येणे, दुहेरी दिसणे किंवा तोंड उघडण्यास त्रास',
-    hi: 'पलकें झुकना, धुँधला/दोहरा दिखना या मुँह खोलने में कठिनाई',
+    id: 'ptosis',
+    system: 'neuro',
+    label: {
+      en: 'Drooping eyelids (ptosis), double vision, or difficulty opening mouth',
+      mr: 'पापण्या जड होऊन खाली येणे, दुहेरी दिसणे किंवा तोंड उघडण्यास त्रास',
+      hi: 'पलकें झुकना, धुँधला/दोहरा दिखना या मुँह खोलने में कठिनाई',
+    },
   },
   {
-    en: 'Slurred speech, trouble swallowing, or weak breathing',
-    mr: 'अस्पष्ट बोलणे, गिळण्यास त्रास किंवा श्वास घेण्यास अडचण',
-    hi: 'बोलने में लड़खड़ाहट, निगलने या साँस लेने में तकलीफ',
+    id: 'speech_breath',
+    system: 'neuro',
+    label: {
+      en: 'Slurred speech, trouble swallowing, or weak breathing',
+      mr: 'अस्पष्ट बोलणे, गिळण्यास त्रास किंवा श्वास घेण्यास अडचण',
+      hi: 'बोलने में लड़खड़ाहट, निगलने या साँस लेने में तकलीफ',
+    },
   },
   {
-    en: 'Rapidly spreading swelling, blistering, or severe pain around bite',
-    mr: 'दंशाभोवती वेगाने पसरणारी सूज, फोड किंवा तीव्र वेदना',
-    hi: 'काटने की जगह तेज़ी से बढ़ती सूजन, फफोले या तेज दर्द',
+    id: 'swelling',
+    system: 'hemo',
+    label: {
+      en: 'Rapidly spreading swelling, blistering, or severe pain around bite',
+      mr: 'दंशाभोवती वेगाने पसरणारी सूज, फोड किंवा तीव्र वेदना',
+      hi: 'काटने की जगह तेज़ी से बढ़ती सूजन, फफोले या तेज दर्द',
+    },
   },
   {
-    en: 'Unusual bleeding from gums, nose, bite site, or dark/bloody urine',
-    mr: 'हिरड्या, नाक, जखमेतून रक्तस्राव किंवा लघवीत रक्त येणे',
-    hi: 'मसूड़ों, नाक, घाव से खून बहना या गहरे/खूनी रंग का पेशाब',
+    id: 'bleeding',
+    system: 'hemo',
+    label: {
+      en: 'Unusual bleeding from gums, nose, bite site, or dark/bloody urine',
+      mr: 'हिरड्या, नाक, जखमेतून रक्तस्राव किंवा लघवीत रक्त येणे',
+      hi: 'मसूड़ों, नाक, घाव से खून बहना या गहरे/खूनी रंग का पेशाब',
+    },
   },
   {
-    en: 'Nausea, vomiting, stomach pain, dizziness, or fainting',
-    mr: 'मळमळ, उलटी, पोटदुखी, चक्कर येणे किंवा बेशुद्ध पडणे',
-    hi: 'जी मिचलाना, उल्टी, पेट दर्द, चक्कर आना या बेहोशी',
+    id: 'nausea_faint',
+    system: 'general',
+    label: {
+      en: 'Nausea, vomiting, stomach pain, dizziness, or fainting',
+      mr: 'मळमळ, उलटी, पोटदुखी, चक्कर येणे किंवा बेशुद्ध पडणे',
+      hi: 'जी मिचलाना, उल्टी, पेट दर्द, चक्कर आना या बेहोशी',
+    },
   },
 ];
+
+export const RED_FLAG_SIGNS: LocalizedText[] = RED_FLAG_ENTRIES.map((e) => e.label);

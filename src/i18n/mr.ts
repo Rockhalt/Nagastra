@@ -97,7 +97,11 @@ export const mr: typeof en = {
   filterSnakebiteOnly: 'सर्पदंश उपचार',
   filterAsvOnly: 'फक्त ASV उपलब्ध',
   filterIcuOnly: 'ICU / व्हेंटिलेटर',
+  filterIncludeClinics: 'क्लिनिक दाखवा',
   filterAll: 'सर्व',
+  clinicBadge: 'क्लिनिक (प्राथमिक)',
+  clinicWarning: 'प्राथमिक क्लिनिक — येथे अँटी-व्हेनम (ASV) ची खात्री नाही. सर्पदंशासाठी 112 वर कॉल करा किंवा ASV रुग्णालयात जा.',
+  resultsCountLabel: 'केंद्रे सापडली',
   lastConfirmed: 'शेवटची पुष्टी',
   vials: 'व्हायल्स',
   callHospital: 'कॉल करा',
@@ -281,4 +285,36 @@ export const mr: typeof en = {
   netSyncNow: 'सिंक करा',
   netSyncedAt: 'शेवटचे सिंक',
   netCloudReady: 'क्लाउड तयार (.env Supabase की जोडा)',
+
+  // Voice First-Aid Guide (Offline TTS)
+  voiceListenFull: 'ऑडिओ ऐका (ऑफलाइन)',
+  voiceStop: 'ऑडिओ थांबवा',
+  voiceSpeaking: 'वाचत आहे…',
+  voiceTapToHear: 'कोणतीही पायरी ऐकण्यासाठी स्पीकर चिन्हावर टॅप करा.',
+  voiceQuickPlay: 'प्रथमोपचार ऐका',
+
+  // Emergency SMS / WhatsApp & Doctor Summary Card
+  shareEmergencyTitle: 'स्थान व सर्पदंश माहिती शेअर करा',
+  shareSmsBtn: 'SMS (ऑफलाइन)',
+  shareWhatsAppBtn: 'WhatsApp',
+  shareMoreBtn: 'शेअर',
+  doctorCardTitle: 'डॉक्टर सारांश कार्ड',
+  doctorCardSub: 'रुग्णालयात पोहोचताच हे कार्ड डॉक्टरांना त्वरित दाखवा.',
+  biteSiteLabel: 'दंश कोठे झाला?',
+  symptomTrackerTitle: 'डॉक्टरांसाठी लक्षणे नोंदवा',
+  symptomTrackerHint: 'दिसणाऱ्या प्रत्येक लक्षणावर टॅप करा — वेळ आपोआप जतन होईल.',
+  symptomNotesPlaceholder: 'अतिरिक्त नोंद (उदा. सापाचा रंग/आकार, उलटीची वेळ)',
+  clearBiteLog: 'नोंद साफ करा',
+  noSymptomsChecked: 'अद्याप कोणतेही लक्षण निवडलेले नाही.',
+  exactBiteTime: 'दंशाची वेळ',
+  elapsedLabel: 'झालेला वेळ',
+  clueNeuro: 'मज्जासंस्थेची लक्षणे आढळली — श्वसन व व्हेंटिलेटर तयारीसाठी डॉक्टरांना कळवा.',
+  clueHemo: 'सूज / रक्तस्राव आढळला — रक्तगोठण (WBCT) तपासणीसाठी डॉक्टरांना कळवा.',
+  clueInformationalOnly: 'ही फक्त माहिती आहे; अंतिम निदान डॉक्टरच करतील.',
+
+  // Bite Me quick emergency button
+  biteMeBtn: 'साप चावला (Bite Me)',
+  biteMeSub: 'GPS अंतरानुसार जवळची सर्व रुग्णालये त्वरित पहा',
+  biteModeBannerTitle: 'जवळची सर्व रुग्णालये (अंतरानुसार)',
+  biteModeBannerSub: 'सर्व रुग्णालये दाखवली आहेत — जाण्यापूर्वी फोन करून अँटी-व्हेनमची खात्री करा.',
 };
