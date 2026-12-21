@@ -4,18 +4,18 @@ Nagastra is a native **React Native (Expo SDK 58 + TypeScript)** mobile app for 
 
 ## Download for Android (v1.0.0)
 
-- **Direct APK Download (EAS Build):** [Download Nagastra v1.0.0 (.apk)](https://expo.dev/artifacts/eas/fPsPmz0IbTRCk2KtkmzflKpy5Lx5G5Oj8rBP4PPVrKY.apk)
+- **[Download Nagastra (.apk)](https://expo.dev/artifacts/eas/hieD-sKnor5kUByXux_EByhCiZESGxpxAsNDPDHnNF0.apk)**
 
-> **Note:** Expo EAS artifact links expire after ~14 days (`2027-01-03`). To keep the download permanent, attach the `.apk` file to a **GitHub Release (`v1.0.0`)** in this repository and update the link above.
+> **Note:** When you tap the link above, **Nagastra is downloading** via your browser's download manager.
 
 ### Install on Android
-1. Download the `.apk` file on your phone (or scan the QR code above).
+1. Download the `.apk` file on your phone.
 2. Tap the downloaded file and allow **Install unknown apps** if prompted.
 3. Open **Nagastra** — sign up, sign in, or tap **Continue as Guest** (the **SOS 112** button works on every screen without login).
 
 ## Features
-- **Emergency & First Aid**: Persistent **SOS 112** button on every screen, one-tap `112` calling, live bite timer with 15/30/60-min reminders, 100% offline step-by-step first aid guide, and "What NOT to do" warnings.
-- **Hospital & Anti-Venom (ASV) Locator**: GPS distance sorting, 4-state ASV status (`Available`, `Unavailable`, `Verification Overdue` >24h auto-flagged, `Not Reported`), "Last confirmed" timestamps, one-tap call & Google Maps navigation, and **42 hospitals** (including **33 Mumbai hospitals** across public medical colleges, state/BMC peripheral hospitals, private/trust tertiary centres such as Breach Candy, Jaslok, Sir H.N. Reliance, P.D. Hinduja, Lilavati, Kokilaben, and defense).
+- **Emergency & First Aid**: Persistent **SOS 112** button on every screen, one-tap `112` calling, **Bite Me** emergency hospital launcher, live bite timer with 15/30/60-min reminders, 100% offline step-by-step first aid guide with **voice read-aloud (EN/MR/HI)**, **Doctor Summary Card** with Bite Site & Symptom Tracker, one-tap **SMS (offline) / WhatsApp / Share**, and "What NOT to do" warnings.
+- **Hospital & Anti-Venom (ASV) Locator**: GPS distance sorting, 4-state ASV status (`Available`, `Unavailable`, `Verification Overdue` >24h auto-flagged, `Not Reported`), "Last confirmed" timestamps, one-tap call & Google Maps navigation, forgiving place-name search (`Nallasopara`, `Dahanu Road`, etc.), virtualized `FlatList`, and **900 unique real facilities** (**623 hospitals** + **277 primary clinics** with amber `112`/ASV safety warnings) across Dahanu Road → Churchgate & 33 Maharashtra districts. *(Directory entries © OpenStreetMap contributors, ODbL.)*
 - **Live Internet + Offline Sync**: `expo-network` connectivity tracking, automatic **offline outbox queue**, two-way **Supabase** sync, pull-to-refresh, and online reverse geocoding for readable GPS addresses.
 - **Snake Awareness**: Offline-bundled regional snake photos, educational Venomous vs. Non-Venomous reference, photo picker + **"Check Anti Venom"** coverage matcher, and district seasonal/habitat tips.
 - **Rescue & Sightings**: Nearby verified rescuers, GPS rescue request dispatch with accept/decline rerouting, and snake sighting reports with photo & date.
@@ -41,7 +41,7 @@ npm run start -- --clear
 
 ## Supabase Setup
 1. Create a project at [supabase.com](https://supabase.com) (Mumbai `ap-south-1` recommended).
-2. In **SQL Editor**, run [supabase/schema.sql](supabase/schema.sql) and [supabase/seed.sql](supabase/seed.sql).
+2. In **SQL Editor**, run [supabase/schema.sql](supabase/schema.sql), [supabase/seed.sql](supabase/seed.sql), and optionally [supabase/seed_corridor_osm.sql](supabase/seed_corridor_osm.sql) for the full 900-facility directory.
 3. Under **Authentication → Sign In / Providers → Email**, turn **Confirm email** OFF for instant mobile signup without SMTP (or configure custom SMTP).
 4. Add `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` (`anon` / publishable key only) to `.env` for local runs and **expo.dev → Project → Environment variables** for EAS builds.
 

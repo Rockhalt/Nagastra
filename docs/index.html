@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nagastra is downloading...</title>
+  <style>
+    :root {
+      --navy: #0f2942;
+      --teal: #0d9488;
+      --crimson: #dc2626;
+      --bg: #f1f5f9;
+      --text: #0f172a;
+      --muted: #475569;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(160deg, var(--navy) 0%, #163e63 100%);
+      color: var(--text);
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: #ffffff;
+      border-radius: 22px;
+      padding: 32px 24px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 64px;
+      height: 64px;
+      border-radius: 18px;
+      background: #ccfbf1;
+      color: var(--teal);
+      font-size: 32px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      color: var(--navy);
+    }
+    p {
+      margin: 0 0 20px;
+      font-size: 14.5px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+    .bar-wrap {
+      width: 100%;
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .bar {
+      width: 40%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--teal), #14b8a6);
+      border-radius: 999px;
+      animation: slide 1.3s ease-in-out infinite;
+    }
+    @keyframes slide {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(260%); }
+    }
+    .status {
+      font-weight: 700;
+      color: var(--teal);
+      font-size: 13.5px;
+      margin-bottom: 22px;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 14px;
+      background: var(--navy);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 15px;
+    }
+    .steps {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid #e2e8f0;
+      text-align: left;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .sos {
+      margin-top: 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--crimson);
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="badge" aria-hidden="true">🛡️</div>
+    <h1 id="headline">Nagastra is downloading…</h1>
+    <p id="subtext">Your Android installer (<strong>Nagastra.apk</strong>) should start downloading automatically in a moment.</p>
+    <div class="bar-wrap"><div class="bar"></div></div>
+    <div class="status" id="status">Starting download…</div>
+    <a class="btn" id="downloadBtn" href="https://expo.dev/artifacts/eas/hieD-sKnor5kUByXux_EByhCiZESGxpxAsNDPDHnNF0.apk" download="Nagastra.apk">
+      Tap here if download didn't start
+    </a>
+    <div class="steps">
+      <strong>After downloading:</strong><br />
+      1. Open the downloaded file from your notifications.<br />
+      2. Allow <em>Install unknown apps</em> if prompted.<br />
+      3. Sign up, sign in, or tap <em>Continue as Guest</em>.
+    </div>
+    <div class="sos">In a snakebite emergency, always dial 112 immediately.</div>
+  </main>
+
+  <script>
+    const APK_URL = "https://expo.dev/artifacts/eas/hieD-sKnor5kUByXux_EByhCiZESGxpxAsNDPDHnNF0.apk";
+    function startDownload() {
+      const a = document.createElement("a");
+      a.href = APK_URL;
+      a.download = "Nagastra.apk";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      document.getElementById("status").textContent = "Nagastra is downloading — check your browser notifications.";
+    }
+    setTimeout(startDownload, 600);
+  </script>
+</body>
+</html>
