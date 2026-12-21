@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius, shadow } from '../theme/colors';
 import { useI18n } from '../i18n';
-import { useStore } from '../services/store';
+import { useElapsedSeconds, useStore } from '../services/store';
 import { BOTTOM_NAV_BASE_HEIGHT } from './BottomNav';
 
 export const formatTimer = (totalSec: number): string => {
@@ -24,10 +24,11 @@ interface SOSProps {
   hasBottomNav?: boolean;
 }
 
-export const SOSButton: React.FC<SOSProps> = ({ hasBottomNav = true }) => {
+export const SOSButton: React.FC<SOSProps> = React.memo(({ hasBottomNav = true }) => {
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
-  const { openEmergencyModal, biteTimerStart, elapsedSeconds } = useStore();
+  const { openEmergencyModal, biteTimerStart } = useStore();
+  const elapsedSeconds = useElapsedSeconds(biteTimerStart);
 
   const bottomOffset = hasBottomNav
     ? BOTTOM_NAV_BASE_HEIGHT + Math.max(insets.bottom, 10) + 14
@@ -49,7 +50,7 @@ export const SOSButton: React.FC<SOSProps> = ({ hasBottomNav = true }) => {
       </Pressable>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   anchor: {

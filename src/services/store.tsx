@@ -78,7 +78,6 @@ interface StoreContextValue {
 
   // Emergency & Bite Timer + Symptom Log for Doctor Summary
   biteTimerStart: number | null;
-  elapsedSeconds: number;
   startBiteTimer: () => void;
   stopBiteTimer: () => void;
   biteLog: BiteLog;
@@ -242,7 +241,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isLocating, setIsLocating] = useState(false);
 
   const [biteTimerStart, setBiteTimerStart] = useState<number | null>(null);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [biteLog, setBiteLog] = useState<BiteLog>({ biteSite: null, symptoms: [], notes: '' });
   const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
 
@@ -279,7 +277,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (savedTimer) {
         setBiteTimerStart(savedTimer);
-        setElapsedSeconds(Math.max(0, Math.floor((Date.now() - savedTimer) / 1000)));
       }
 
       const loadedUsers = cached?.users && cached.users.length > 0 ? cached.users : INITIAL_USERS;
@@ -380,17 +377,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     users,
   ]);
 
-  // Live 1-second emergency bite timer ticker
-  useEffect(() => {
-    if (!biteTimerStart) {
-      setElapsedSeconds(0);
-      return;
-    }
-    const tick = () => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - biteTimerStart) / 1000)));
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [biteTimerStart]);
+  // NOTE: 1-second timer ticking is isolated in useElapsedSeconds() so StoreContext
+  // NEVER re-renders the entire app every second.
 
   const clearSessionRemovedNotice = useCallback(() => setSessionRemovedNotice(false), []);
 
@@ -592,7 +580,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const stopBiteTimer = useCallback(() => {
     setBiteTimerStart(null);
-    setElapsedSeconds(0);
     saveBiteTimerStart(null);
   }, []);
 
@@ -1307,7 +1294,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isLocating,
       refreshLocation,
       biteTimerStart,
-      elapsedSeconds,
       startBiteTimer,
       stopBiteTimer,
       biteLog,
@@ -1366,7 +1352,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isLocating,
       refreshLocation,
       biteTimerStart,
-      elapsedSeconds,
       startBiteTimer,
       stopBiteTimer,
       biteLog,
@@ -1421,4 +1406,27 @@ export const useStore = () => {
   const ctx = useContext(StoreContext);
   if (!ctx) throw new Error('useStore must be used inside StoreProvider');
   return ctx;
+};
+
+/**
+ * Isolated 1-second bite timer hook so ticking ONLY re-renders the tiny timer display
+ * instead of invalidating StoreContext and re-rendering all 900 hospitals & every tab.
+ */
+export const useElapsedSeconds = (biteTimerStart: number | null): number => {
+  const [elapsed, setElapsed] = useState(() =>
+    biteTimerStart ? Math.max(0, Math.floor((Date.now() - biteTimerStart) / 1000)) : 0
+  );
+
+  useEffect(() => {
+    if (!biteTimerStart) {
+      setElapsed(0);
+      return;
+    }
+    const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - biteTimerStart) / 1000)));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [biteTimerStart]);
+
+  return elapsed;
 };

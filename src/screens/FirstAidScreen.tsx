@@ -5,7 +5,7 @@ import { DO_NOT_ITEMS, FIRST_AID_STEPS, RED_FLAG_ENTRIES } from '../data/firstAi
 import { BiteSite } from '../types';
 import { colors, radius, spacing } from '../theme/colors';
 import { useI18n } from '../i18n';
-import { useStore } from '../services/store';
+import { useElapsedSeconds, useStore } from '../services/store';
 import { callPhoneNumber } from '../services/geo';
 import { BITE_SITE_LABELS } from '../services/share';
 import { speakSequence, speakSingle, stopSpeaking } from '../services/voice';
@@ -19,7 +19,6 @@ export const FirstAidScreen: React.FC = () => {
   const { t, lang, loc } = useI18n();
   const {
     biteTimerStart,
-    elapsedSeconds,
     startBiteTimer,
     stopBiteTimer,
     biteLog,
@@ -28,6 +27,7 @@ export const FirstAidScreen: React.FC = () => {
     setBiteNotes,
     logEmergencyEvent,
   } = useStore();
+  const elapsedSeconds = useElapsedSeconds(biteTimerStart);
 
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [isPlayingFull, setIsPlayingFull] = useState(false);

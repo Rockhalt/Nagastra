@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteName } from '../types';
@@ -13,7 +13,7 @@ interface Props {
   onBiteMe: () => void;
 }
 
-export const HomeScreen: React.FC<Props> = ({ onNavigate, onBiteMe }) => {
+export const HomeScreen: React.FC<Props> = React.memo(({ onNavigate, onBiteMe }) => {
   const { t } = useI18n();
   const {
     hospitals,
@@ -29,9 +29,19 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate, onBiteMe }) => {
     refreshLocation,
   } = useStore();
 
-  const availableCount = hospitals.filter((h) => h.asvStatus === 'available').length;
-  const overdueCount = hospitals.filter((h) => h.asvStatus === 'verification_overdue').length;
-  const verifiedRescuerCount = rescuers.filter((r) => r.isVerified).length;
+  const { availableCount, overdueCount } = useMemo(() => {
+    let avail = 0;
+    let overdue = 0;
+    for (const h of hospitals) {
+      if (h.asvStatus === 'available') avail += 1;
+      else if (h.asvStatus === 'verification_overdue') overdue += 1;
+    }
+    return { availableCount: avail, overdueCount: overdue };
+  }, [hospitals]);
+  const verifiedRescuerCount = useMemo(
+    () => rescuers.filter((r) => r.isVerified).length,
+    [rescuers]
+  );
 
   const services: {
     route: RouteName | 'emergency';
@@ -277,7 +287,7 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate, onBiteMe }) => {
       <Text style={styles.footerNote}>{t.cachedOfflineNote}</Text>
     </ScrollView>
   );
-};
+});
 
 const styles = StyleSheet.create({
   scroll: {

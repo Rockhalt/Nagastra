@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DO_NOT_ITEMS, FIRST_AID_STEPS, RED_FLAG_ENTRIES } from '../data/firstAid';
 import { colors, radius, shadow, spacing } from '../theme/colors';
 import { useI18n } from '../i18n';
-import { useStore } from '../services/store';
+import { useElapsedSeconds, useStore } from '../services/store';
 import { callPhoneNumber, formatCoords, haversineKm, openMapNavigation } from '../services/geo';
 import { buildEmergencyMessage, sendEmergencySms, sendEmergencyWhatsApp } from '../services/share';
 import { speakSequence, stopSpeaking } from '../services/voice';
@@ -17,7 +17,13 @@ interface Props {
   onGoToFirstAid: () => void;
 }
 
-export const EmergencyModal: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAid }) => {
+export const EmergencyModal: React.FC<Props> = React.memo(({ onGoToHospitals, onGoToFirstAid }) => {
+  const { emergencyModalOpen } = useStore();
+  if (!emergencyModalOpen) return null;
+  return <EmergencyModalInner onGoToHospitals={onGoToHospitals} onGoToFirstAid={onGoToFirstAid} />;
+});
+
+const EmergencyModalInner: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAid }) => {
   const { t, lang, loc } = useI18n();
   const insets = useSafeAreaInsets();
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -26,7 +32,6 @@ export const EmergencyModal: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAi
     emergencyModalOpen,
     closeEmergencyModal,
     biteTimerStart,
-    elapsedSeconds,
     startBiteTimer,
     stopBiteTimer,
     biteLog,
@@ -37,21 +42,25 @@ export const EmergencyModal: React.FC<Props> = ({ onGoToHospitals, onGoToFirstAi
     hospitals,
     logEmergencyEvent,
   } = useStore();
+  const elapsedSeconds = useElapsedSeconds(biteTimerStart);
 
   useEffect(() => {
-    if (!emergencyModalOpen) {
+    return () => {
       stopSpeaking();
-      setIsSpeaking(false);
-    }
-  }, [emergencyModalOpen]);
+    };
+  }, []);
 
-  const nearestAsv = hospitals
-    .filter((h) => h.treatsSnakebite && h.asvStatus === 'available')
-    .map((h) => ({
-      hospital: h,
-      distance: haversineKm(coords.latitude, coords.longitude, h.latitude, h.longitude),
-    }))
-    .sort((a, b) => a.distance - b.distance)[0];
+  const nearestAsv = useMemo(
+    () =>
+      hospitals
+        .filter((h) => h.treatsSnakebite && h.asvStatus === 'available')
+        .map((h) => ({
+          hospital: h,
+          distance: haversineKm(coords.latitude, coords.longitude, h.latitude, h.longitude),
+        }))
+        .sort((a, b) => a.distance - b.distance)[0],
+    [hospitals, coords.latitude, coords.longitude]
+  );
 
   const reminderText =
     elapsedSeconds >= 3600

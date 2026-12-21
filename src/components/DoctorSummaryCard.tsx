@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { RED_FLAG_ENTRIES } from '../data/firstAid';
 import { colors, radius, spacing } from '../theme/colors';
 import { useI18n } from '../i18n';
-import { useStore } from '../services/store';
+import { useElapsedSeconds, useStore } from '../services/store';
 import { callPhoneNumber, formatCoords, haversineKm } from '../services/geo';
 import {
   BITE_SITE_LABELS,
@@ -15,26 +15,30 @@ import {
 } from '../services/share';
 import { formatTimer } from './SOSButton';
 
-export const DoctorSummaryCard: React.FC = () => {
+export const DoctorSummaryCard: React.FC = React.memo(() => {
   const { t, lang, loc } = useI18n();
   const {
     activeUser,
     biteTimerStart,
-    elapsedSeconds,
     biteLog,
     clearBiteLog,
     coords,
     resolvedAddress,
     hospitals,
   } = useStore();
+  const elapsedSeconds = useElapsedSeconds(biteTimerStart);
 
-  const nearestAsv = hospitals
-    .filter((h) => h.treatsSnakebite && h.asvStatus === 'available')
-    .map((h) => ({
-      hospital: h,
-      distanceKm: haversineKm(coords.latitude, coords.longitude, h.latitude, h.longitude),
-    }))
-    .sort((a, b) => a.distanceKm - b.distanceKm)[0];
+  const nearestAsv = useMemo(
+    () =>
+      hospitals
+        .filter((h) => h.treatsSnakebite && h.asvStatus === 'available')
+        .map((h) => ({
+          hospital: h,
+          distanceKm: haversineKm(coords.latitude, coords.longitude, h.latitude, h.longitude),
+        }))
+        .sort((a, b) => a.distanceKm - b.distanceKm)[0],
+    [hospitals, coords.latitude, coords.longitude]
+  );
 
   const checkedEntries = biteLog.symptoms
     .map((rec) => {
@@ -203,7 +207,7 @@ export const DoctorSummaryCard: React.FC = () => {
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   card: {

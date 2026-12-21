@@ -5,7 +5,7 @@ import { ALL_DISTRICTS } from '../data/seed';
 import { Hospital } from '../types';
 import { colors, radius, spacing } from '../theme/colors';
 import { useI18n } from '../i18n';
-import { useStore } from '../services/store';
+import { useElapsedSeconds, useStore } from '../services/store';
 import { callPhoneNumber, haversineKm, openMapNavigation } from '../services/geo';
 import { formatRelativeTime } from '../services/storage';
 import { Card } from '../components/Card';
@@ -58,6 +58,17 @@ const normalizeSearch = (raw: string): string => {
   return cleaned;
 };
 
+const BiteTimerText: React.FC<{ start: number | null; title: string; fallback: string }> = React.memo(
+  ({ start, title, fallback }) => {
+    const elapsed = useElapsedSeconds(start);
+    return (
+      <Text style={styles.biteBannerTimer}>
+        {start ? `${title}: ${formatTimer(elapsed)}` : fallback}
+      </Text>
+    );
+  }
+);
+
 export const HospitalsScreen: React.FC<Props> = React.memo(({
   onSelectHospital,
   initialCategoryFilter = null,
@@ -76,7 +87,6 @@ export const HospitalsScreen: React.FC<Props> = React.memo(({
     refreshLocation,
     syncNow,
     biteTimerStart,
-    elapsedSeconds,
   } = useStore();
 
   const [query, setQuery] = useState('');
@@ -290,9 +300,11 @@ export const HospitalsScreen: React.FC<Props> = React.memo(({
           </View>
           <Text style={styles.biteBannerSub}>{t.biteModeBannerSub}</Text>
           <View style={styles.biteBannerBottom}>
-            <Text style={styles.biteBannerTimer}>
-              {biteTimerStart ? `${t.biteTimerTitle}: ${formatTimer(elapsedSeconds)}` : `${filtered.length} hospitals`}
-            </Text>
+            <BiteTimerText
+              start={biteTimerStart}
+              title={t.biteTimerTitle}
+              fallback={`${filtered.length} hospitals`}
+            />
             <Pressable
               onPress={() => callPhoneNumber('112')}
               style={styles.biteCallBtn}
