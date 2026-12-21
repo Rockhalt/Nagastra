@@ -4,12 +4,10 @@ Nagastra is a native **React Native (Expo SDK 58 + TypeScript)** mobile app for 
 
 ## Download for Android (v1.0.0)
 
-- **Direct APK Download (EAS Build):** [Download Nagastra v1.0.0 (.apk)](https://expo.dev/artifacts/eas/fPsPmz0IbTRCk2KtkmzflKpy5Lx5G5Oj8rBP4PPVrKY.apk)
-
-> **Note:** Expo EAS artifact links expire after ~14 days (`2027-01-03`). To keep the download permanent, attach the `.apk` file to a **GitHub Release (`v1.0.0`)** in this repository and update the link above.
+- **Direct APK Download:** [Download Nagastra v1.0.0 (.apk)](https://expo.dev/artifacts/eas/fPsPmz0IbTRCk2KtkmzflKpy5Lx5G5Oj8rBP4PPVrKY.apk)
 
 ### Install on Android
-1. Download the `.apk` file on your phone (or scan the QR code above).
+1. Download the `.apk` file on your phone.
 2. Tap the downloaded file and allow **Install unknown apps** if prompted.
 3. Open **Nagastra** — sign up, sign in, or tap **Continue as Guest** (the **SOS 112** button works on every screen without login).
 
