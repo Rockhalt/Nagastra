@@ -11,7 +11,7 @@ Nagastra is a native **React Native (Expo SDK 58 + TypeScript)** mobile app for 
 ### Install on Android
 1. Download the `.apk` file on your phone.
 2. Tap the downloaded file and allow **Install unknown apps** if prompted.
-3. Open **Nagastra** — sign up, sign in, or tap **Continue as Guest** (the **SOS 112** button works on every screen without login).
+3. Open **Nagastra** — create an account or sign in (the **SOS 112** button remains available on the login screen for emergencies).
 
 ## Features
 - **Emergency & First Aid**: Persistent **SOS 112** button on every screen, one-tap `112` calling, **Bite Me** emergency hospital launcher, live bite timer with 15/30/60-min reminders, 100% offline step-by-step first aid guide with **voice read-aloud (EN/MR/HI)**, **Doctor Summary Card** with Bite Site & Symptom Tracker, one-tap **SMS (offline) / WhatsApp / Share**, and "What NOT to do" warnings.

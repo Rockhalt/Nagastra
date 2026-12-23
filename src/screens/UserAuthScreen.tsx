@@ -9,13 +9,11 @@ import { callPhoneNumber } from '../services/geo';
 import { Card } from '../components/Card';
 
 interface Props {
-  onContinueGuest: () => void;
   onAuthSuccess?: () => void;
   onSignedOut?: () => void;
 }
 
 export const UserAuthScreen: React.FC<Props> = ({
-  onContinueGuest,
   onAuthSuccess,
   onSignedOut,
 }) => {
@@ -353,7 +351,7 @@ export const UserAuthScreen: React.FC<Props> = ({
   // SIGNED-OUT VIEW (Login / Create Account)
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-      {/* Safety notice: login is strictly optional */}
+      {/* Login requirement + emergency SOS safety note */}
       {sessionRemovedNotice ? (
         <View style={styles.deletedBanner}>
           <Ionicons name="alert-circle" size={20} color={colors.crimsonDark} />
@@ -507,10 +505,6 @@ export const UserAuthScreen: React.FC<Props> = ({
             <Ionicons name={mode === 'login' ? 'log-in' : 'checkmark-circle'} size={18} color={colors.white} />
           )}
           <Text style={styles.btnText}>{mode === 'login' ? t.userSignIn : t.userSignUp}</Text>
-        </Pressable>
-
-        <Pressable onPress={onContinueGuest} style={styles.outlineBtn}>
-          <Text style={styles.outlineBtnText}>{t.userContinueGuest}</Text>
         </Pressable>
 
         {mode === 'login' ? (

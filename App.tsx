@@ -33,14 +33,13 @@ const NagastraShell: React.FC = () => {
     startBiteTimer,
     refreshLocation,
     logEmergencyEvent,
+    closeEmergencyModal,
   } = useStore();
-  const [enteredAsGuest, setEnteredAsGuest] = useState(false);
   const [biteMode, setBiteMode] = useState(false);
 
   // Immediately bounce back to the Sign In screen if the user was deleted in Supabase
   useEffect(() => {
     if (sessionRemovedNotice) {
-      setEnteredAsGuest(false);
       setRoute('home');
     }
   }, [sessionRemovedNotice]);
@@ -62,7 +61,7 @@ const NagastraShell: React.FC = () => {
     setRoute(next);
   }, []);
 
-  const showAuthGate = !activeUser && !enteredAsGuest;
+  const showAuthGate = !activeUser;
 
   const openHospitalsForCategory = useCallback(
     (categoryId: string | null) => {
@@ -74,7 +73,6 @@ const NagastraShell: React.FC = () => {
   );
 
   const handleBiteMe = useCallback(() => {
-    setEnteredAsGuest(true);
     setAsvCategoryFilter(null);
     setBiteMode(true);
     if (!biteTimerStart) startBiteTimer();
@@ -163,27 +161,15 @@ const NagastraShell: React.FC = () => {
           />
           <View style={styles.content}>
             <UserAuthScreen
-              onContinueGuest={() => {
-                setEnteredAsGuest(true);
-                setRoute('home');
-              }}
               onAuthSuccess={() => {
-                setEnteredAsGuest(false);
                 setRoute('home');
               }}
             />
           </View>
           <SOSButton hasBottomNav={false} />
           <EmergencyModal
-            onGoToHospitals={() => {
-              setEnteredAsGuest(true);
-              setAsvCategoryFilter(null);
-              setRoute('hospitals');
-            }}
-            onGoToFirstAid={() => {
-              setEnteredAsGuest(true);
-              setRoute('first_aid');
-            }}
+            onGoToHospitals={closeEmergencyModal}
+            onGoToFirstAid={closeEmergencyModal}
           />
         </View>
       </SafeAreaView>
@@ -246,10 +232,8 @@ const NagastraShell: React.FC = () => {
           {route === 'sighting' ? <SightingScreen /> : null}
           {route === 'user_auth' ? (
             <UserAuthScreen
-              onContinueGuest={() => navigate('home')}
               onAuthSuccess={() => navigate('home')}
               onSignedOut={() => {
-                setEnteredAsGuest(false);
                 navigate('home');
               }}
             />
