@@ -23,7 +23,7 @@ Nagastra is a native **React Native (Expo SDK 58 + TypeScript)** mobile app for 
 - **Native Android Polish**: Edge-to-edge safe-area insets for 3-button and gesture navigation bars, hardware back button (`BackHandler`), and Android 13+ `READ_MEDIA_IMAGES` permissions.
 
 ## Demo Logins (Offline / Portal Testing)
-- **Citizen Account**: Create a new account (real email & 10-digit mobile + 6+ char password) — or offline demo: `9876543210` / `1234`
+- **Citizen Account**: Create a new account (real email & 10-digit mobile + 6+ char password) — every login must be registered.
 - **Hospital Staff Portal**:
   - `HOSP-PN-01` / PIN `1234` (Sassoon General Hospital, Pune)
   - `HOSP-PN-04` / PIN `1234` (Rural Hospital Mulshi)

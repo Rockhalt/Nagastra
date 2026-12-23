@@ -254,7 +254,7 @@ export const hi: typeof en = {
   userPinLabel: 'पासवर्ड / PIN (कम से कम 6 अक्षर)',
   userEmergencyContactName: 'आपातकालीन संपर्क नाम (वैकल्पिक)',
   userEmergencyContactPhone: 'आपातकालीन संपर्क फ़ोन (वैकल्पिक)',
-  userDemoHint: 'डेमो नागरिक खाता: 9876543210 / PIN 1234',
+  userDemoHint: 'नागास्त्रा पर नए हैं? पहले खाता बनाएँ टैब से पंजीकरण करें।',
   userInvalidCreds: 'मोबाइल नंबर या PIN सही नहीं है। कृपया दोबारा प्रयास करें या नया खाता बनाएँ।',
   userPhoneExists: 'इस मोबाइल नंबर से खाता पहले से मौजूद है। कृपया लॉगिन करें।',
   userInvalidPhone: 'कृपया सही 10 अंकों का मोबाइल नंबर दर्ज करें।',

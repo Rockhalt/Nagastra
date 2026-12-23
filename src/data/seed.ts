@@ -4782,27 +4782,13 @@ export const INITIAL_RESCUERS: Rescuer[] = [
   },
 ];
 
-export const INITIAL_USERS: UserAccount[] = [
-  {
-    id: 'user-demo-1',
-    fullName: 'Aarav Kulkarni',
-    phone: '9876543210',
-    email: 'aarav@example.org',
-    district: 'Pune',
-    emergencyContactName: 'Meera Kulkarni',
-    emergencyContactPhone: '9876501234',
-    pin: '1234',
-    createdAt: daysAgoIso(14),
-    lastLoginAt: hoursAgoIso(2),
-  },
-];
+export const INITIAL_USERS: UserAccount[] = [];
 
 export const INITIAL_RESCUE_REQUESTS: RescueRequest[] = [
   {
     id: 'req-demo-1',
-    userId: 'user-demo-1',
-    callerName: 'Aarav Kulkarni',
-    callerPhone: '9876543210',
+    callerName: 'Sample Citizen',
+    callerPhone: '9822000000',
     district: 'Pune',
     locationLabel: 'Near Shivajinagar Water Tank, Pune',
     latitude: 18.5308,
@@ -4819,7 +4805,6 @@ export const INITIAL_RESCUE_REQUESTS: RescueRequest[] = [
 export const INITIAL_SIGHTINGS: SnakeSighting[] = [
   {
     id: 'sight-1',
-    userId: 'user-demo-1',
     speciesHint: 'Indian Rat Snake (Dhaman)',
     district: 'Pune',
     locationLabel: 'Pashan Lake Trail, Pune',

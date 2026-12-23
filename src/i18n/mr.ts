@@ -254,7 +254,7 @@ export const mr: typeof en = {
   userPinLabel: 'पासवर्ड / PIN (किमान 6 अक्षरे)',
   userEmergencyContactName: 'आपत्कालीन संपर्क नाव (ऐच्छिक)',
   userEmergencyContactPhone: 'आपत्कालीन संपर्क फोन (ऐच्छिक)',
-  userDemoHint: 'डेमो नागरिक खाते: 9876543210 / PIN 1234',
+  userDemoHint: 'नागास्त्रावर नवीन आहात? आधी खाते तयार करा टॅबवरून नोंदणी करा.',
   userInvalidCreds: 'मोबाईल नंबर किंवा PIN जुळला नाही. कृपया पुन्हा प्रयत्न करा किंवा नवीन खाते तयार करा.',
   userPhoneExists: 'या मोबाईल नंबरचे खाते आधीच अस्तित्वात आहे. कृपया लॉगिन करा.',
   userInvalidPhone: 'कृपया वैध 10 अंकी मोबाईल नंबर टाका.',

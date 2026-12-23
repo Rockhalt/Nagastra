@@ -28,7 +28,6 @@ import {
   INITIAL_SIGHTINGS,
   INITIAL_STAFF,
   INITIAL_UPDATE_HISTORY,
-  INITIAL_USERS,
 } from '../data/seed';
 import {
   applyOverdueRule,
@@ -253,7 +252,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [sightings, setSightings] = useState<SnakeSighting[]>(INITIAL_SIGHTINGS);
   const [emergencyReports, setEmergencyReports] = useState<EmergencyReport[]>(INITIAL_EMERGENCY_REPORTS);
 
-  const [users, setUsers] = useState<UserAccount[]>(INITIAL_USERS);
+  const [users, setUsers] = useState<UserAccount[]>([]);
   const [activeUser, setActiveUser] = useState<UserAccount | null>(null);
   const [sessionRemovedNotice, setSessionRemovedNotice] = useState(false);
   const [activeStaff, setActiveStaff] = useState<HospitalStaff | null>(null);
@@ -279,11 +278,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setBiteTimerStart(savedTimer);
       }
 
-      const loadedUsers = cached?.users && cached.users.length > 0 ? cached.users : INITIAL_USERS;
+      const loadedUsers = (cached?.users || []).filter((u) => u.id !== 'user-demo-1');
       setUsers(loadedUsers);
-      if (savedUserId) {
+      if (savedUserId && savedUserId !== 'user-demo-1') {
         const found = loadedUsers.find((u) => u.id === savedUserId);
         if (found) setActiveUser(found);
+      } else if (savedUserId === 'user-demo-1') {
+        saveActiveUserId(null);
       }
 
       if (cached) {
@@ -1041,7 +1042,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             saveActiveUserId(cloudUser.id);
             return { ok: true };
           }
-          // Fall through to local offline check (e.g., demo account 9876543210 / 1234)
+          return { ok: false, error: 'invalid_creds' };
         } catch (err) {
           return {
             ok: false,

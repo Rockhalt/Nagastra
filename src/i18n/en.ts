@@ -266,7 +266,7 @@ export const en = {
   userPinLabel: 'Password / PIN (min 6 chars)',
   userEmergencyContactName: 'Emergency Contact Name (Optional)',
   userEmergencyContactPhone: 'Emergency Contact Phone (Optional)',
-  userDemoHint: 'Demo citizen account: 9876543210 / PIN 1234',
+  userDemoHint: 'New to Nagastra? Switch to Create Account to register first.',
   userInvalidCreds: 'Mobile number or PIN did not match. Please try again or create a new account.',
   userPhoneExists: 'An account with this mobile number already exists. Please sign in.',
   userInvalidPhone: 'Please enter a valid 10-digit mobile number.',
