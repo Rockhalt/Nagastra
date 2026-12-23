@@ -4,7 +4,7 @@ Nagastra is a native **React Native (Expo SDK 58 + TypeScript)** mobile app for 
 
 ## Download for Android (v1.0.0)
 
-- **[Download Nagastra (.apk)](https://expo.dev/artifacts/eas/hieD-sKnor5kUByXux_EByhCiZESGxpxAsNDPDHnNF0.apk)**
+- **[Download Nagastra (.apk)](https://expo.dev/artifacts/eas/VSP9BPmQGsFiYii2qDnRA-Y3jcbVsOFWr5njnoDJDrw.apk)**
 
 > **Note:** When you tap the link above, **Nagastra is downloading** via your browser's download manager.
 
